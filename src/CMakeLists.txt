@@ -19,6 +19,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/dsp.cmake)
 add_library(sw-impl STATIC
         spectrumWorxCLAP.cpp
         swClapEntryImpl.cpp
+        presetDiscovery.cpp
         clapHelpersInstantiation.cpp
 
         # The host-facing half of the core. Deliberately not in sw-dsp: these

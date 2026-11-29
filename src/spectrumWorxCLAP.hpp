@@ -379,6 +379,11 @@ class SpectrumWorxCLAP final
     bool stateSave(clap_ostream const *) noexcept override;
     bool stateLoad(clap_istream const *) noexcept override;
 
+    // clap_plugin_preset_load, for what presetDiscovery.cpp indexed
+    bool implementsPresetLoad() const noexcept override { return true; }
+    bool presetLoadFromLocation(std::uint32_t locationKind, char const *location,
+                                char const *loadKey) noexcept override;
+
     /// \brief Takes the side chain's sample back to its start when the host's
     /// transport starts. `[audio-thread]` \see the definition and issue #143.
     void restartSampleOnTransportStart(clap_event_transport const *) noexcept;

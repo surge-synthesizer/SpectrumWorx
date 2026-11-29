@@ -74,6 +74,7 @@ add_executable(sw-plugin-tests
         clap/mixThroughThePluginTests.cpp
         clap/parameterModelTests.cpp
         clap/parameterTextTests.cpp
+        clap/presetDiscoveryTests.cpp
         clap/pluginTests.cpp
         clap/publishProtocolTests.cpp
         clap/stateTests.cpp
