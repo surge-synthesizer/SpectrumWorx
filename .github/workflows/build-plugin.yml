@@ -446,15 +446,16 @@ jobs:
           echo "SW_CLAP=$clap" >> "$GITHUB_ENV"
           echo "validating $clap"
 
+      # 0.4.1 deadlocks crawling a location with two presets; fixed upstream, unreleased
       - name: Validate the CLAP
         if: runner.os != 'Linux' && !matrix.build_only
         run: |
-          "$SW_VALIDATOR" validate "$SW_CLAP"
+          "$SW_VALIDATOR" validate -x '^preset-discovery-(crawl|load)$' "$SW_CLAP"
 
       - name: Validate the CLAP under Xvfb
         if: runner.os == 'Linux' && !matrix.build_only
         run: |
-          xvfb-run -a "$SW_VALIDATOR" validate "$SW_CLAP"
+          xvfb-run -a "$SW_VALIDATOR" validate -x '^preset-discovery-(crawl|load)$' "$SW_CLAP"
 
   build_plugin:
     name: Build - ${{ matrix.name }}

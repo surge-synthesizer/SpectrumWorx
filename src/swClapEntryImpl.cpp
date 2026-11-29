@@ -6,7 +6,7 @@
 /// The CLAP plugin factory, plus the two sub-factories clap-wrapper asks for:
 /// the AUv2 one it probes at build time to generate the Audio Unit's
 /// Info.plist, and the VST3 one that supplies the vendor block a CLAP
-/// descriptor has nowhere to put.
+/// descriptor has nowhere to put. And preset discovery, from presetDiscovery.cpp.
 ///
 /// Copyright (c) 2026 the SpectrumWorx contributors.
 /// SPDX-License-Identifier: GPL-3.0-or-later
@@ -14,6 +14,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 //------------------------------------------------------------------------------
 #include "swClapEntryImpl.hpp"
+#include "presetDiscovery.hpp"
 #include "spectrumWorxCLAP.hpp"
 
 #include <clap/clap.h>
@@ -165,6 +166,9 @@ void const *getFactory(char const *const factoryID)
     if ((std::strcmp(factoryID, CLAP_PLUGIN_FACTORY_INFO_VST3) == 0) ||
         (std::strcmp(factoryID, CLAP_PLUGIN_FACTORY_INFO_VST3_V1) == 0))
         return &vst3Factory;
+    if ((std::strcmp(factoryID, CLAP_PRESET_DISCOVERY_FACTORY_ID) == 0) ||
+        (std::strcmp(factoryID, CLAP_PRESET_DISCOVERY_FACTORY_ID_COMPAT) == 0))
+        return PresetDiscovery::factory();
     return nullptr;
 }
 

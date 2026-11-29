@@ -35,8 +35,10 @@
 // \see doc/tech/streaming_format.md
 #include "gui/editor/presetLoading.hpp"
 #include "io/jucePath.hpp"
+#include "le/spectrumworx/factoryPresets.hpp"
 #include "le/spectrumworx/presetStorage.hpp"
 #include "le/spectrumworx/presetStorage.hpp" // maximumPresetSize
+#include "presetDiscovery.hpp"
 
 #include "le/math/vector.hpp" // Math::copy(), for the sample's wrap
 
@@ -2584,6 +2586,72 @@ try
     // each one -- the AU wrapper by rebuilding its whole parameter tree, so a
     // second ask lands inside the first rebuild. pendingRescan_ collapses them
     requestRescan(CLAP_PARAM_RESCAN_INFO | CLAP_PARAM_RESCAN_TEXT | CLAP_PARAM_RESCAN_VALUES);
+    return true;
+}
+catch (...)
+{
+    return false;
+}
+
+/// \note The browser's road, so it is undoable and the browser follows it.
+bool SpectrumWorxCLAP::presetLoadFromLocation(std::uint32_t const locationKind,
+                                              char const *const location,
+                                              char const *const loadKey) noexcept
+try
+{
+    auto const failed([&](char const *const why) {
+        if (_host.canUsePresetLoad())
+            _host.presetLoadOnError(locationKind, location, loadKey, 0, why);
+        return false;
+    });
+
+    Preset::InMemoryPreset data;
+    std::string name;
+    std::optional<PresetDiscovery::FactoryPresetName> factoryPreset;
+    fs::path file;
+
+    if (locationKind == CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN)
+    {
+        factoryPreset = PresetDiscovery::parseFactoryLoadKey(loadKey);
+        if (!factoryPreset)
+            return failed("Not a SpectrumWorx factory preset");
+        data = FactoryPresets::load(factoryPreset->bank, factoryPreset->preset);
+        name = factoryPreset->preset;
+    }
+    else if ((locationKind == CLAP_PRESET_DISCOVERY_LOCATION_FILE) && location)
+    {
+        file = LE::IO::utf8ToPath(location);
+        if (file.extension() != "." + std::string(FactoryPresets::extension))
+            return failed("Not a SpectrumWorx preset file");
+        data = readPresetFile(file);
+        name = LE::IO::pathToUTF8(file.stem());
+    }
+
+    if (!data)
+        return failed("Could not read the preset");
+
+    juce::String comment;
+    bool const ignoreExternalSample(pEditor_ && pEditor_->ignoreExternalSample());
+    if (!GUI::loadPreset(*this, pEditor_, GUI::LoadRequest::user, data.get(), ignoreExternalSample,
+                         &comment, name.c_str()))
+        return failed("Could not load the preset");
+
+    // after the load, which ends by marking the preset modified
+    loadedPreset_.loaded(juce::String::fromUTF8(name.c_str()),
+                         factoryPreset ? GUI::PanelState::PresetLocation::factory
+                                       : GUI::PanelState::PresetLocation::user);
+    loadedPreset_.bank =
+        factoryPreset ? juce::String::fromUTF8(factoryPreset->bank.c_str()) : juce::String();
+    loadedPreset_.file = file;
+    loadedPreset_.comment = comment;
+
+    if (pEditor_)
+        pEditor_->presetChangedElsewhere();
+
+    requestRescan(CLAP_PARAM_RESCAN_INFO | CLAP_PARAM_RESCAN_TEXT | CLAP_PARAM_RESCAN_VALUES);
+
+    if (_host.canUsePresetLoad())
+        _host.presetLoadLoaded(locationKind, location, loadKey);
     return true;
 }
 catch (...)
