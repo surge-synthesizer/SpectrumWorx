@@ -56,7 +56,7 @@ class UndoHistory
     using Clock = std::chrono::steady_clock;
 
     /// \brief How many steps are kept, oldest dropped.
-    static constexpr std::size_t depth{64};
+    static constexpr std::size_t depth{100};
 
     /// \brief How close together two edits of one parameter have to be to count
     /// as one step. \see record().
