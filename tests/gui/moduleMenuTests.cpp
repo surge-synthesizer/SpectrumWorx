@@ -39,6 +39,7 @@
 #include "le/spectrumworx/effects/configuration/constants.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <sst/plugininfra/misc_platform.h>
 
 #include <set>
 #include <vector>
@@ -125,6 +126,6 @@ TEST_CASE("The menu is one sub-menu per group of the layout", "[gui][menu]")
     {
         INFO("group " << index);
         CHECK(menu.getItemText(static_cast<unsigned int>(2 + index)) ==
-              juce::String(groups[index].title));
+              juce::String(sst::plugininfra::misc_platform::toOSCase(groups[index].title)));
     }
 }
