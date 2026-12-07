@@ -22,6 +22,7 @@
 #include "le/utility/ignoreUnused.hpp"
 #include "le/utility/polymorphicDowncast.hpp"
 
+#include <sst/plugininfra/misc_platform.h>
 #include <sst/plugininfra/paths.h>
 #include <algorithm>
 #include <filesystem>
@@ -1541,7 +1542,8 @@ void ParameterMenu::showParameterMenuAt(juce::Point<int> const position,
 
     if (!skipSetToDefault)
     {
-        menu.addItem("Reset to default value", editable, /*isTicked*/ false,
+        menu.addItem(sst::plugininfra::misc_platform::toOSCase("Reset to Default"), editable,
+                     /*isTicked*/ false,
                      [this, pWidget = juce::Component::SafePointer<juce::Component>(&widget)] {
                          if (pWidget)
                              setParameterToDefault();

@@ -15,6 +15,8 @@
 #include "le/spectrumworx/effects/configuration/effectNames.hpp"
 #include "le/spectrumworx/effects/configuration/includedEffects.hpp"
 
+#include <sst/plugininfra/misc_platform.h>
+
 namespace LE::SW::GUI
 {
 
@@ -65,7 +67,8 @@ void fillTopMenu(Menus &menus, std::true_type /*has sub menus*/)
     auto &topMenu(menus.front());
     std::uint8_t menuIndex{1};
     for (auto const &group : ModuleMenuLayout::groups())
-        topMenu.addSubMenu(menus[menuIndex++], group.title);
+        topMenu.addSubMenu(menus[menuIndex++],
+                           sst::plugininfra::misc_platform::toOSCase(group.title).c_str());
 }
 
 [[maybe_unused]] void fillTopMenu(Menus &menus, std::false_type /*does not have sub menus*/)

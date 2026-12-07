@@ -132,3 +132,7 @@ target_link_libraries(sw-gui PRIVATE sw-build-stamp)
 # needs. \see gui/about.cpp, and the note in configuration/buildStamp.hpp on why
 # both exist.
 target_link_libraries(sw-gui PRIVATE sst-plugininfra::version_information)
+
+# toOSCase(), for menu entries: sentence case on Windows, title case elsewhere.
+# Already reachable through sw-dsp, but named here because this layer calls it.
+target_link_libraries(sw-gui PRIVATE sst-plugininfra)

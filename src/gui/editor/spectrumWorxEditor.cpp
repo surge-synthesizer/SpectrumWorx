@@ -33,6 +33,7 @@
 #include "le/utility/parentFromMember.hpp"
 
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <sst/plugininfra/misc_platform.h>
 
 #include "le/utility/assert.hpp"
 #include "le/utility/polymorphicDowncast.hpp"
@@ -49,6 +50,8 @@
 
 namespace LE::SW::GUI
 {
+
+using sst::plugininfra::misc_platform::toOSCase;
 
 //...mrmlj...the specialized/optimized fillComboBoxForParameter<>() helpers no
 //...longer go through the generic Parameters::print<>() function so we also
@@ -622,7 +625,7 @@ void SpectrumWorxEditor::showNavigationMenu()
     menu.addSectionHeader("Navigation");
     menu.addSeparator();
 
-    menu.addItem("Preset Browser", [pEditor] {
+    menu.addItem(toOSCase("Preset Browser"), [pEditor] {
         if (!pEditor)
             return;
         pEditor->showPresetBrowser(true);
@@ -664,7 +667,7 @@ void SpectrumWorxEditor::showNavigationMenu()
         menu.addSubMenu(pRegion->accessibleName(), strip);
     }
     if (moduleMenuButton_.isVisible())
-        menu.addItem("Add Module", focusOn(moduleMenuButton_));
+        menu.addItem(toOSCase("Add Module"), focusOn(moduleMenuButton_));
 
     if (sharedModuleControls_ && sharedModuleControls_->isEnabled())
     {
@@ -672,19 +675,20 @@ void SpectrumWorxEditor::showNavigationMenu()
         shared.addItem("Gain", focusOn(sharedModuleControls_->gain()));
         shared.addItem("Wet", focusOn(sharedModuleControls_->wet()));
         shared.addItem("Frequency Range", focusOn(sharedModuleControls_->frequencyRange()));
-        menu.addSubMenu("Selected Module", shared);
+        menu.addSubMenu(toOSCase("Selected Module"), shared);
     }
 
     if (lfoDisplay_ && lfoDisplay_->isEnabled())
         menu.addItem(
-            "LFO for " +
+            juce::String(toOSCase("LFO for ")) +
                 static_cast<LFODisplay const &>(*lfoDisplay_).control().parameterMenuName(),
             focusOn(lfoDisplay_->enableSwitch()));
 
     menu.addSeparator();
-    menu.addItem("Sidechain Source", focusOn(sampleArea_));
+    menu.addItem(toOSCase("Sidechain Source"), focusOn(sampleArea_));
     if (undoButton_.isEnabled() || redoButton_.isEnabled())
-        menu.addItem("Undo and Redo", focusOn(undoButton_.isEnabled() ? undoButton_ : redoButton_));
+        menu.addItem(toOSCase("Undo and Redo"),
+                     focusOn(undoButton_.isEnabled() ? undoButton_ : redoButton_));
 
     menu.addSeparator();
     menu.addItem("About SpectrumWorx", [pEditor] {
@@ -696,8 +700,8 @@ void SpectrumWorxEditor::showNavigationMenu()
     });
 
     menu.addSeparator();
-    menu.addItem("Focus Debugger", /*isEnabled*/ true, /*isTicked*/ focusDebuggerEnabled(),
-                 [pEditor] {
+    menu.addItem(toOSCase("Focus Debugger"), /*isEnabled*/ true,
+                 /*isTicked*/ focusDebuggerEnabled(), [pEditor] {
                      if (pEditor)
                          pEditor->setFocusDebuggerEnabled(!pEditor->focusDebuggerEnabled());
                  });
