@@ -72,7 +72,7 @@ char const *const iconLabels[]{
 
 char const *const iconURLs[]{
     "https://github.com/surge-synthesizer/SpectrumWorx",
-    "https://discord.gg/aFQDdMV",
+    "https://discord.gg/spGANHw",
     "https://www.gnu.org/licenses/gpl-3.0-standalone.html",
     "https://juce.com",
     "https://cleveraudio.org",
