@@ -1132,7 +1132,7 @@ detector. **SC** = reads the side chain, per the measured set in
 
 ### Combine — indices 33–42
 
-Ten effects, nine of which read the side chain.
+Ten effects, all of which read the side chain.
 
 | # | Title | Folder | P | State | SC | What it does |
 |---:|---|---|---:|---|:-:|---|

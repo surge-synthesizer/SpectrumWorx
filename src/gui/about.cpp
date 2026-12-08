@@ -57,10 +57,7 @@ char const *const originalAuthors[]{
     "Direction: Danijel Domazet",   //
 };
 
-/// The manual is in the repository rather than on a documentation site; this is
-/// the folder it lives in. Point it somewhere better the moment there is one.
-char const *const manualURL{
-    "https://github.com/surge-synthesizer/SpectrumWorx/tree/main/doc/manual"};
+char const *const manualURL{"https://surge-synth-team.org/spectrumworx/manual/getting-started/"};
 
 char const *const manualLinkText{"Manual"};
 char const *const copyInfoLinkText{"Copy Info"};

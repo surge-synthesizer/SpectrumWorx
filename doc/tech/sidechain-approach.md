@@ -109,18 +109,21 @@ The box under the LFO panel, which used to be labelled `External audio`. It is
 **always populated**: "nothing" is not one of the three answers.
 
 ```
-Main as sidechain
-Host sidechain
-── Audio file ──
-Load audio file...
+── Audio Input ──
+Main Input (1+2)          or (Mono) on a mono layout
+Sidechain Input (3+4)
+── Audio File ──
+Load...
+── Factory Samples ──
 <the seventeen factory samples>
 ```
 
 `No external audio` is gone. It named the *absence* of one source rather than the
 presence of another, which is why a user who cleared a file had no way to say
 what they wanted instead — and it was disabled in exactly the state a user most
-wanted to read it. The right mouse button, which used to clear the file, selects
-`Main`.
+wanted to read it. The right mouse button, which used to clear the file, opens
+the menu like the left one. The mouse wheel steps through the two inputs and the
+factory samples, skipping `Load...`.
 
 Loading a file *is* selecting it as the source, and selecting either of the other
 two discards it. There is no arrangement in which a file is loaded and silently
