@@ -130,7 +130,7 @@ dangling by a window closing mid-gesture. The joined step's timestamp is not
 refreshed, so a wheel held down becomes one step per window rather than one for
 the whole spin.
 
-Depth is 64, oldest dropped. Redo is a second stack, cleared by any new step.
+Depth is 100, oldest dropped. Redo is a second stack, cleared by any new step.
 
 ---
 
