@@ -426,7 +426,8 @@ jobs:
           mkdir -p validator && cd validator
           gh release download --repo free-audio/clap-validator \
             --pattern '${{ matrix.validator_asset }}'
-          unzip -q -o ./*.zip
+          # windows runner images no longer ship unzip
+          for z in ./*.zip; do cmake -E tar xf "$z"; done
           if ls ./*.tar.gz >/dev/null 2>&1; then tar xzf ./*.tar.gz; fi
           validator=$(find . -type f \( -name clap-validator -o -name clap-validator.exe \) | head -1)
           test -n "$validator" || { echo "no clap-validator in the release asset"; ls -R; exit 1; }
