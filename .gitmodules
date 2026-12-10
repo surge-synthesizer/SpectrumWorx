@@ -1,6 +1,6 @@
 [submodule "libs/JUCE"]
 	path = libs/JUCE
-	url = https://github.com/juce-framework/JUCE
+	url = https://github.com/surge-synthesizer/JUCE
 [submodule "libs/clap/clap"]
 	path = libs/clap/clap
 	url = https://github.com/free-audio/clap
