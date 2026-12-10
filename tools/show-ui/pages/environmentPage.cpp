@@ -73,8 +73,8 @@ class EnvironmentPage final : public juce::Component
         // Null under --render: there is no window server to ask.
         auto const &displays(juce::Desktop::getInstance().getDisplays());
         if (auto const *const display = displays.getPrimaryDisplay())
-            lines.add("primary display " + display->userArea.toString() + " at scale " +
-                      juce::String(display->scale, 2));
+            lines.add("primary display " + display->userBounds.toNearestInt().toString() +
+                      " at scale " + juce::String(display->scale, 2));
         else
             lines.add("no display (offscreen)");
 
