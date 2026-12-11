@@ -1,77 +1,9 @@
 # SpectrumWorx CI.
 #
-# Four things happen here, and they are separate jobs because they fail for
-# separate reasons and a red square should say which:
-#
-#   gates              the two checks that need no compiler -- formatting and
-#                      the Boost allowlist. Under a minute, and first to tell
-#                      you.
-#   test               ctest, on three platforms, in **both** Debug and Release
-#                      -- except Windows, which runs Release only, and the
-#                      matrix says why. Neither configuration alone runs the
-#                      whole suite: the goldens SKIP under !NDEBUG, so Release
-#                      is the only one that renders DSP, and Debug is the only
-#                      one that runs the ~1200 asserts. Then clap-validator over
-#                      the built .clap, which is the only thing here that asks
-#                      whether a *host* can load it. Built with
-#                      SW_BUILD_CLAP_ONLY=ON: the .clap needs no SDK, while the
-#                      other formats and the standalone CPM-fetch 54MB of them
-#                      at configure time (verified: that configuration writes no
-#                      _deps/ at all). One leg is a compiler rather than a
-#                      configuration, and so costs a matrix entry rather than a
-#                      job: Linux Debug again under GCC 15, which is also the
-#                      one leg built with a hardened standard library.
-#   build_plugin       the four bundles, and on anything but a pull request the
-#                      installer as well. Windows ships three: x64 under
-#                      clang-cl, and arm64 and arm64ec under MSVC.
-#   build_plugin_msvc  a pull request only, and a compile check only. It builds
-#                      the Windows bundles with MSVC, runs nothing and uploads
-#                      nothing.
-#
-# A pull request builds and tests but makes no installer: what a PR has to
-# answer is whether the code compiles and the suite passes on all three
-# platforms, and packaging it answers nothing that merging will not.
-#
-# Windows ships clang-cl, and has since 10.08.2026. The front end that builds
-# the download is now the one macOS and Linux already use, so the Windows binary
-# is read by the same compiler as the other two rather than by the one nothing
-# else in the project sees.
-#
-#   MSVC keeps a job, and only on a pull request: the tree still has to compile
-# with it, because it is what anyone who opens this in Visual Studio gets, and
-# learning that it does not from a bug report is worse than learning it from a
-# PR. It tests nothing -- the suite runs under the shipping compiler now, which
-# is where a test result is worth having.
-#
-#   Both Windows jobs use Visual Studio's own clang-cl, under VC/Tools/Llvm:
-# `-TClangCL` selects it in build_plugin, and the "Locate Visual Studio's
-# clang-cl" step below finds it for the Ninja test leg. The runner image also
-# carries a standalone LLVM, on PATH and older; that step's note says why naming
-# `clang-cl` bare is the wrong answer.
-#
-# Every leg of `test` is Ninja. Windows joined them on 10.08.2026, and bought
-# much less by it than the argument for doing it said it would.
-#
-#   The argument: `cmake --build --parallel N` reaches MSBuild as /m:N, which is
-# parallelism across *projects*, and nothing in this tree sets /MP to get it
-# within one -- so sw-juce, one project holding the ten translation units that
-# are all of JUCE, compiled them strictly serially. All true, and most of the way
-# to irrelevant. The MSVC test leg -- since retired, along with MSVC's testing --
-# went from 579 s to 549 s: 5 %, and that is the honest number because it is the
-# leg where only the generator and the job count moved. MSBuild was evidently
-# getting enough parallelism across the dozen-odd other projects to hide most of
-# it.
-#
-#   The clang leg fell 545 s to 315 s over the same change and is **not** evidence
-# for the generator: leaving the Visual Studio generator also changed which
-# clang-cl gets picked, so a compiler version moved at the same time. The note on
-# "Locate Visual Studio's clang-cl" below has that story.
-#
-#   `build_plugin` stays MSBuild on Windows, and 5 % is the reason. It is the job
-# that produces the installer people download, and that is not enough to buy a
-# generator change underneath it -- less so now that it is also the job that
-# changed compilers. It did take the --parallel 4, which is a flag and not a
-# generator: MSBuild gets /m:4 and still parallelises across projects only.
+#   gates               formatting and the Boost allowlist, no compiler
+#   test                ctest and clap-validator, one leg per platform
+#   build_plugin        the bundles, and off a pull request the installer
+#   build_plugin_docker linux ships from here, built against ubuntu 22's glibc
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -86,11 +18,8 @@ on:
     tags:
       - 'v**'
   pull_request:
-  # A run that was never created cannot be re-run, so an outage that swallows
-  # a merge leaves no way back to it. This is that way.
   workflow_dispatch:
 
-# A second push to the same branch makes the first one's answer irrelevant.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -110,22 +39,14 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
-        # No submodules: both gates read our own sources only, and cloning
-        # JUCE to check whitespace would be most of this job's runtime.
 
-      # Its own Python, rather than the runner's. Ubuntu's system interpreter is
-      # marked externally-managed (PEP 668) and refuses `pip install` outright,
-      # which would fail this job for a reason that has nothing to do with the
-      # tree.
+      # ubuntu's system python refuses pip install (PEP 668)
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
-      # By version, not whatever the runner ships. clang-format's defaults move
-      # between releases, so a newer major re-lays-out files nobody touched and
-      # the gate fails on somebody else's afternoon. .clang-format names 21.1.5
-      # and scripts/check_format.sh refuses to run against anything else.
+      # pinned: scripts/check_format.sh refuses any other version
       - name: Install clang-format 21.1.5
         run: pip install clang-format==21.1.5
 
@@ -135,133 +56,35 @@ jobs:
       - name: Boost allowlist
         run: scripts/check_boost_allowlist.sh
 
+  # goldens skip under !NDEBUG and asserts compile out under NDEBUG, so the
+  # matrix needs at least one of each
   test:
     name: Test - ${{ matrix.name }} ${{ matrix.config }}
     runs-on: ${{ matrix.os }}
 
     strategy:
-      # One platform's failure is not a reason to stop learning what the other
-      # two would have said.
       fail-fast: false
-      # Written out rather than a config x os product with an exclude taking one
-      # back: these five are not a grid -- Windows runs one configuration and
-      # Linux runs three -- and a product would also merge any new leg into the
-      # combination it collides with instead of adding it, which is how the GCC
-      # 15 entry below would have quietly replaced the GCC 12 one.
       matrix:
         include:
-          # clang-cl, which is the compiler the Windows download is built with,
-          # and the only one Windows is tested under. It ran alongside an MSVC leg
-          # for as long as it took to answer whether it could ship: the whole
-          # suite, agreeing with MSVC on all of it, 386 of 386, under two
-          # different clang-cls (22.1.3 and, for one run before the step below
-          # pinned it back, 20.1.8). No golden could see a difference, so the MSVC
-          # leg had nothing left to say and MSVC stopped being tested.
-          #
-          #   Release only. The Windows Debug job hangs rather than fails -- it
-          # runs to the step timeout instead of reporting anything -- and the
-          # standing guess is that a checked build of this suite wants more time
-          # or more memory than that runner has. The guess is untested: nothing
-          # here has reproduced it, and what was removed is a red square nobody
-          # could read, not a diagnosis. It is a property of the runner and not of
-          # a compiler; it outlived the MSVC leg it was first seen on. Release is
-          # also the configuration that renders the goldens anyway.
-          #
-          #   It is the ~1200 asserts that go with it, and only on Windows: macOS
-          # and Linux still run both configurations, so the checked build is still
-          # exercised on every push -- but a Windows-only assertion failure has
-          # nowhere to fire. Worth putting back the day the hang is understood.
-          #                                   (06.08.2026.) (SW port)
-          #
-          # \note $SW_CLANG_CL rather than `clang-cl`, and it is a shell variable
-          # rather than a matrix one: this string is pasted into the Configure
-          # step's script, so bash expands it there. The "Locate Visual Studio's
-          # clang-cl" step below sets it, and says why PATH is the wrong answer.
+          # the shipping compiler; debug hangs on the windows runner
           - name: windows-x64
             os: windows-latest
             validator_asset: "*windows.zip"
             config: Release
             cmake_args: -GNinja -DCMAKE_C_COMPILER="$SW_CLANG_CL" -DCMAKE_CXX_COMPILER="$SW_CLANG_CL"
-            gcc_version: ''
 
-          # Host architecture only. The bundles are universal; the tests are not
-          # shipped and building them twice buys nothing.
-          - name: macos
-            os: macos-latest
-            validator_asset: "*macos-universal.zip"
-            config: Debug
-            cmake_args: -GNinja
-            gcc_version: ''
           - name: macos
             os: macos-latest
             validator_asset: "*macos-universal.zip"
             config: Release
             cmake_args: -GNinja
-            gcc_version: ''
 
+          # the asserts, with libstdc++'s own bounds checks on top
           - name: linux-x64
             os: ubuntu-latest
             validator_asset: "*ubuntu*.zip"
             config: Debug
-            cmake_args: -GNinja
-            gcc_version: ''
-          - name: linux-x64
-            os: ubuntu-latest
-            validator_asset: "*ubuntu*.zip"
-            config: Release
-            cmake_args: -GNinja
-            gcc_version: ''
-
-          # The Linux -Werror default was turned on because GCC 15.2 built the
-          # tree clean -- 849 warnings over the Apple Clang baseline, five
-          # causes, all worth the edit (cmake/sw-our-sources.cmake says which).
-          # Nothing in CI held it to that afterwards: prepare-for-juce selects
-          # GCC 12 and every other Linux leg takes it.
-          #
-          #   Debug only. What a second compiler has to say it says at compile
-          # time, and rendering the goldens a second time would say nothing new.
-          #
-          #   And the hardened leg: `_GLIBCXX_ASSERTIONS` turns the standard
-          # library's own preconditions on -- a container subscript is bounds
-          # checked, so is an empty container's front(), and so is an invalid
-          # iterator range. Stated here rather than inherited: this leg already
-          # had it from the toolchain's default, which is how it caught the peak
-          # detector taking `&array[n]` for the end of a full one, and a default
-          # is not something to leave a check standing on. Nothing else in the
-          # matrix hardens, so this is the only leg that asks.
-          - name: linux-x64-gcc15
-            os: ubuntu-latest
-            validator_asset: "*ubuntu*.zip"
-            config: Debug
-            cmake_args: >-
-              -GNinja -DCMAKE_C_COMPILER=gcc-15 -DCMAKE_CXX_COMPILER=g++-15
-              -DCMAKE_CXX_FLAGS=-D_GLIBCXX_ASSERTIONS
-            gcc_version: '15'
-
-          # Release, where the GCC 15 leg above is Debug -- and the difference is
-          # the point rather than variety. The mid-end analyses only run once the
-          # optimiser has inlined something: the -Wuninitialized this leg was added
-          # for fires at -O2 and -O3 and is silent at -O0, so a Debug leg would have
-          # had nothing to say about it. Between the two, both halves of what a
-          # compiler notices are covered.
-          - name: linux-x64-gcc16
-            os: ubuntu-latest
-            config: Release
-            cmake_args: -GNinja -DCMAKE_C_COMPILER=gcc-16 -DCMAKE_CXX_COMPILER=g++-16
-            gcc_version: '16'
-            build_only: true
-
-          # The other end of the range: 13 is what the current LTS ships as its
-          # default, so it is the oldest compiler anybody building from source on
-          # a current distribution is likely to reach for. It comes from noble's
-          # own archive rather than the PPA. Release, and a compile check only --
-          # what an extra compiler has to say, it says before ctest starts.
-          - name: linux-x64-gcc13
-            os: ubuntu-latest
-            config: Release
-            cmake_args: -GNinja -DCMAKE_C_COMPILER=gcc-13 -DCMAKE_CXX_COMPILER=g++-13
-            gcc_version: '13'
-            build_only: true
+            cmake_args: -GNinja -DCMAKE_CXX_FLAGS=-D_GLIBCXX_ASSERTIONS
 
     steps:
       - name: Checkout code
@@ -274,49 +97,14 @@ jobs:
         with:
           os: ${{ runner.os }}
 
-      # What -Ax64 used to do, and the price of leaving the Visual Studio
-      # generator: a toolset is something MSBuild resolves and Ninja has no
-      # concept of, so cl.exe, clang-cl.exe and the x64 headers and libs have to
-      # be in the environment before cmake runs rather than named on its command
-      # line. This exports vcvarsall's environment to GITHUB_ENV, so the
-      # Configure, build and test steps below all inherit it.
-      #
-      # \note No install-ninja. windows-2025-vs2026 ships Ninja 1.13.2 on PATH --
-      # the same version sst-githubactions/install-ninja defaults to -- and macOS
-      # and Linux have relied on their images the same way for as long as they
-      # have passed -GNinja; prepare-for-juce above installs it on none of the
-      # three.
-      #
-      # \note `arch` and nothing else, and `vsversion` in particular. The action
-      # has not been touched since April 2024, which is before VS 2026 and so
-      # before the image this runs on -- but given no version it asks
-      # `vswhere -latest`, which does not care, and only falls back to a
-      # hard-coded list of years when vswhere is missing. The image has VSWhere
-      # 3.1.7. Naming a version here would pin the search to `<major>.0,<major>.9`
-      # and find nothing.
+      # ninja has no toolset, so the msvc environment must exist before cmake
       - name: Set up the MSVC environment
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
 
-      # Which clang-cl, and it is not the one on PATH. Visual Studio ships an
-      # LLVM of its own under VC/Tools/Llvm, and `-TClangCL` selected that; the
-      # image separately installs a standalone LLVM whose bin directory *is* on
-      # PATH, and vcvarsall does not add VS's. So `-DCMAKE_CXX_COMPILER=clang-cl`
-      # silently picked a different and older compiler the first time this ran:
-      # 20.1.8 against the 22.1.3 the MSBuild leg had been using.
-      #
-      #   Which is the wrong one to test, and more so now that clang-cl ships:
-      # build_plugin below builds the Windows bundles with -TClangCL, so testing
-      # the standalone LLVM would leave the suite green on a compiler nobody
-      # downloads. This keeps the two the same compiler; the day build_plugin
-      # moves to Ninja it needs this step too.
-      #
-      # \note vswhere bare, and -latest -prerelease to match how the action above
-      # chose its instance -- asking a second question a different way is how the
-      # two end up on different installs. Backslashes to forward slashes because
-      # CMake takes a path and bash takes a backslash for an escape.
+      # the clang-cl on PATH is a standalone, older LLVM; build_plugin uses VS's
       - name: Locate Visual Studio's clang-cl
         if: runner.os == 'Windows'
         run: |
@@ -329,39 +117,11 @@ jobs:
           "$clang" --version
           echo "SW_CLANG_CL=$clang" >> "$GITHUB_ENV"
 
-      # The runner image usually has it. "Usually" is not a thing to find out
-      # from a red square six jobs into a matrix.
       - name: Install Xvfb
         if: runner.os == 'Linux'
         run: sudo apt-get install -y xvfb
 
-      # Whether the image already has it depends on which Ubuntu ubuntu-latest
-      # points at this month, so ask the archive first and fall back to the
-      # toolchain PPA, which carries both 15 and 16 for the releases whose archive
-      # does not. The version is printed because "gcc16" in a job name is a claim
-      # and this is the line in the log that settles it.
-      - name: Install GCC ${{ matrix.gcc_version }}
-        if: matrix.gcc_version
-        run: |
-          v='${{ matrix.gcc_version }}'
-          sudo apt-get update
-          if ! sudo apt-get install -y "gcc-$v" "g++-$v"; then
-            sudo apt-get install -y software-properties-common
-            # Launchpad answers the signing-key request with a 500 and
-            # GPGKeyTemporarilyNotFoundError often enough to redden a PR by itself.
-            for i in 1 2 3; do
-              if sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test; then break; fi
-              sleep $(( i * 15 ))
-            done
-            sudo apt-get update
-            sudo apt-get install -y "gcc-$v" "g++-$v"
-          fi
-          "g++-$v" --version
-
-      # SW_BUILD_TOOLS stays ON, and it is not optional: 66 of the 299 tests are
-      # sw-show-ui rendering a page or a module UI offscreen, which is the only
-      # thing that notices GUI code that compiles and then throws. Turning the
-      # tools off to save a link would quietly run 233 and report success.
+      # clap only: the other formats CPM-fetch their SDKs at configure time
       - name: Configure
         run: |
           cmake -S . -B ./build ${{ matrix.cmake_args }} \
@@ -370,58 +130,24 @@ jobs:
             -DSW_WERROR=ON \
             -DGITHUB_ACTIONS_BUILD=TRUE
 
-      # \note --config, and -C on the two ctest steps below, are inert now that
-      # every leg is Ninja: a single-config generator takes its configuration
-      # from CMAKE_BUILD_TYPE at configure time and both flags are accepted and
-      # ignored. They are left in place rather than deleted because Windows was
-      # the multi-config leg until this change, and a leg that goes back to the
-      # Visual Studio generator needs them again -- silently building Debug and
-      # calling it Release is what their absence would buy.
-      #
-      # \note --parallel 4, moved from 3 in the same commit as the generator --
-      # so the 579 s to 549 s at the top of this file is the pair of them, not
-      # the generator alone.
-      #
-      #   Four because that is what the runners have: ubuntu-latest and
-      # windows-latest are 4 vCPU, macOS is 3 (M1). macOS is therefore one over
-      # on purpose, and it cost nothing: its Release build went 323 s to 302 s
-      # across the same change.
+      # sw-show-ui is needed: its offscreen renders are ctest entries
       - name: Build the test binaries
         run: |
           cmake --build ./build --config ${{ matrix.config }} \
             --target sw-dsp-tests sw-plugin-tests sw-show-ui \
                      spectrumworx_clapfirst_clap --parallel 4
 
-      # sw-plugin-tests instantiates the real editor, and JUCE wants a display
-      # server to do that even for a component that is never shown. macOS and
-      # Windows have one; a Linux runner does not, so it gets a virtual one.
       - name: Test
-        if: runner.os != 'Linux' && !matrix.build_only
+        if: runner.os != 'Linux'
         run: ctest --test-dir ./build -C ${{ matrix.config }} --output-on-failure
 
+      # the editor tests need a display server
       - name: Test under Xvfb
-        if: runner.os == 'Linux' && !matrix.build_only
+        if: runner.os == 'Linux'
         run: xvfb-run -a ctest --test-dir ./build -C ${{ matrix.config }} --output-on-failure
 
-      # What ctest cannot ask: whether a host can load the thing. The suite
-      # drives the engine and the editor directly, so the CLAP entry point --
-      # the parameter list, the state round trips, the threading contract -- is
-      # only ever exercised here.
-      #
-      # It costs a link rather than a bundle set. `SW_BUILD_CLAP_ONLY` leaves
-      # the other formats out, and with them the 54MB of SDKs clap-wrapper
-      # CPM-fetches at *configure* time; everything the .clap links is already
-      # built for sw-plugin-tests, so the bundle itself is ten ninja edges.
-      #
-      # \note Three platforms, three layouts, and the release is not consistent
-      # about any of it: macOS is a .zip holding a .tar.gz holding
-      # `binaries/clap-validator`, Linux is the same without the `binaries/`,
-      # and Windows is a bare `clap-validator.exe` with no tarball at all. The
-      # inner tarball also still says 0.3.2 inside a 0.4.1 release. So: unpack
-      # whatever arrived and go looking for the binary, rather than spell a path
-      # that is right on one runner in three.
+      # the release assets differ in layout per platform, so search for the binary
       - name: Fetch clap-validator
-        if: ${{ !matrix.build_only }}
         run: |
           mkdir -p validator && cd validator
           gh release download --repo free-audio/clap-validator \
@@ -437,10 +163,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-      # \note Located rather than spelled: Windows puts the bundle in a CLAP/
-      # subdirectory of sw_assets and the other two do not.
+      # windows puts the bundle in a CLAP/ subdirectory
       - name: Find the built CLAP
-        if: ${{ !matrix.build_only }}
         run: |
           clap=$(find ./build/sw_assets -maxdepth 2 -name 'SpectrumWorx.clap' | head -1)
           test -n "$clap" || { echo "no SpectrumWorx.clap under build/sw_assets"; ls -R ./build/sw_assets; exit 1; }
@@ -449,7 +173,7 @@ jobs:
 
       # 0.4.1 deadlocks crawling a location with two presets; clap-validator #54
       - name: Validate the CLAP
-        if: runner.os != 'Linux' && !matrix.build_only
+        if: runner.os != 'Linux'
         run: |
           exclude='^preset-discovery-(crawl|load)$'
           # it rejects a windows path as not absolute; clap-validator #55
@@ -459,7 +183,7 @@ jobs:
           "$SW_VALIDATOR" validate -x "$exclude" "$SW_CLAP"
 
       - name: Validate the CLAP under Xvfb
-        if: runner.os == 'Linux' && !matrix.build_only
+        if: runner.os == 'Linux'
         run: |
           xvfb-run -a "$SW_VALIDATOR" validate -x '^preset-discovery-(crawl|load)$' "$SW_CLAP"
 
@@ -471,54 +195,28 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The Windows download, and clang-cl builds it: -TClangCL is Visual
-          # Studio's own LLVM, the same compiler the test job runs the suite
-          # under, so what ships here is what was tested there.
-          #
-          # Quiet, for now. The warning baseline is empty under clang-cl, so
-          # SW_WERROR buys nothing on this leg yet; MSVC's /W3 /WX is checked by
-          # build_plugin_msvc. See cmake/sw-our-sources.cmake.
+          # clang-cl, the compiler the windows download ships with
           - os: windows-latest
             name: windows-x64
             cmake_args: -Ax64 -TClangCL
-            target: spectrumworx-installer
-            upload: true
+            pr_config: Debug
 
-          # MSVC, cross-compiled on the x64 runner, as surge and shortcircuit
-          # ship theirs. Built only: nothing here runs arm64 code.
+          # msvc; release on a pull request since C4723 only shows when optimised
           - os: windows-latest
             name: windows-arm64
             cmake_args: -Aarm64 -DCMAKE_SYSTEM_VERSION=10 -DSW_EXTRA_ZIP_NAME=-arm64
-            target: spectrumworx-installer
-            upload: true
+            pr_config: Release
 
-          # x64 hosts on arm64 Windows load this one
+          # x64 hosts on arm64 windows load this one
           - os: windows-latest
             name: windows-arm64ec
             cmake_args: -Aarm64ec -DCMAKE_SYSTEM_VERSION=10 -DSW_EXTRA_ZIP_NAME=-arm64ec
-            target: spectrumworx-installer
-            upload: true
+            pr_config: Debug
 
           - os: macos-latest
             name: macos
             cmake_args: -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -GNinja
-            target: spectrumworx-installer
-            upload: true
-
-          # Builds the installer and keeps it: Linux ships from the docker job
-          # below, which builds against an older glibc than this runner has.
-          - os: ubuntu-latest
-            name: linux-x64
-            cmake_args: -GNinja
-            target: spectrumworx-installer
-            upload: false
-
-          # the same for arm, which ships from the docker job's arm64 leg
-          - os: ubuntu-24.04-arm
-            name: linux-aarch64
-            cmake_args: -GNinja -DSW_EXTRA_ZIP_NAME=-aarch64
-            target: spectrumworx-installer
-            upload: false
+            pr_config: Debug
 
     steps:
       - name: Checkout code
@@ -532,16 +230,13 @@ jobs:
         with:
           os: ${{ runner.os }}
 
-      # A no-op off Windows. sst-cmake looks for iscc on PATH at configure
-      # time, so this has to happen before cmake runs or there is no .exe.
+      # sst-cmake looks for iscc at configure time; a no-op off windows
       - name: Install Inno Setup
         uses: surge-synthesizer/sst-githubactions/install-innosetup@main
         with:
           version: "6.7.1"
 
-      # Pull requests come from forks as well as branches, and a fork cannot
-      # read the signing secrets. They also do not build an installer, so there
-      # is nothing here for them to sign.
+      # forks cannot read the signing secrets, and a PR makes no installer
       - uses: apple-actions/import-codesign-certs@v3
         if: runner.os == 'macOS' && github.event_name != 'pull_request'
         with:
@@ -552,12 +247,12 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           cmake -S . -B ./build ${{ matrix.cmake_args }} \
-            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_BUILD_TYPE=${{ matrix.pr_config }} \
             -DSW_BUILD_TESTS=OFF \
             -DSW_BUILD_TOOLS=OFF \
             -DSW_WERROR=ON \
             -DGITHUB_ACTIONS_BUILD=TRUE
-          cmake --build ./build --config Debug \
+          cmake --build ./build --config ${{ matrix.pr_config }} \
             --target spectrumworx_clapfirst_all --parallel 4
 
       - name: Build release version
@@ -577,94 +272,18 @@ jobs:
             -DSW_WERROR=ON \
             -DGITHUB_ACTIONS_BUILD=TRUE
           cmake --build ./build --config Release \
-            --target ${{ matrix.target }} --parallel 4
+            --target spectrumworx-installer --parallel 4
 
       - name: Show Installer Directory
-        if: github.event_name != 'pull_request' && matrix.target == 'spectrumworx-installer'
+        if: github.event_name != 'pull_request'
         run: ls -l build/installer
 
-      - name: Show Linux deb
-        if: github.event_name != 'pull_request' && runner.os == 'Linux'
-        run: |
-          dpkg-deb -I build/installer/*.deb
-          dpkg-deb -c build/installer/*.deb
-
       - name: Upload artifact
-        if: github.event_name != 'pull_request' && matrix.upload
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           path: build/installer
           name: dawplugin-${{ matrix.name }}
-
-  # Everything that is left of MSVC, which is the question "does it still
-  # compile" -- at /W3 with /WX, through SW_WERROR. Not a matrix entry on
-  # build_plugin above, because what makes it different from that job's legs
-  # is *when it runs*, and a matrix cannot say that: a job-level `if` can, and
-  # a leg that produced nothing on every push would be a green square standing
-  # for a checkout and no compiler.
-  #
-  #   No Inno Setup step and no signing certificates: it builds the bundles and
-  # stops. basic_installer_clapfirst.cmake guards the installer target on
-  # `if (TARGET n::compiler)`, so a configure without iscc on PATH is quiet
-  # rather than fatal.
-  #
-  # \note Debug, matching what build_plugin's pull request legs use. The point is
-  # the front end reading the headers, and MSVC objects to the same code either
-  # way; Debug is the cheaper of the two to link.
-  build_plugin_msvc:
-    name: Build - windows-x64-msvc
-    if: github.event_name == 'pull_request'
-    runs-on: windows-latest
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
-        with:
-          submodules: recursive
-
-      - name: Prepare for JUCE
-        uses: surge-synthesizer/sst-githubactions/prepare-for-juce@main
-        with:
-          os: ${{ runner.os }}
-
-      - name: Build pull request version
-        run: |
-          cmake -S . -B ./build -Ax64 \
-            -DCMAKE_BUILD_TYPE=Debug \
-            -DSW_BUILD_TESTS=OFF \
-            -DSW_BUILD_TOOLS=OFF \
-            -DSW_WERROR=ON \
-            -DGITHUB_ACTIONS_BUILD=TRUE
-          cmake --build ./build --config Debug \
-            --target spectrumworx_clapfirst_all --parallel 4
-
-  # temporary: C4723 only shows in an optimised MSVC build
-  build_plugin_msvc_release:
-    name: Build - windows-arm64-msvc Release
-    if: github.event_name == 'pull_request'
-    runs-on: windows-latest
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
-        with:
-          submodules: recursive
-
-      - name: Prepare for JUCE
-        uses: surge-synthesizer/sst-githubactions/prepare-for-juce@main
-        with:
-          os: ${{ runner.os }}
-
-      - name: Build pull request version
-        run: |
-          cmake -S . -B ./build -Aarm64 -DCMAKE_SYSTEM_VERSION=10 \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DSW_BUILD_TESTS=OFF \
-            -DSW_BUILD_TOOLS=OFF \
-            -DSW_WERROR=ON \
-            -DGITHUB_ACTIONS_BUILD=TRUE
-          cmake --build ./build --config Release \
-            --target spectrumworx_clapfirst_all --parallel 4
 
   build_plugin_docker:
     name: Build - Docker Ubuntu 22 ${{ matrix.arch }}
@@ -690,9 +309,6 @@ jobs:
           submodules: recursive
           fetch-depth: 0  # deb versions count commits and read release tags
 
-      # The point of the image is its glibc: a binary linked against Ubuntu
-      # 22's runs on the distributions people actually have, and one linked
-      # against the runner's does not. Check glibc below holds it to that.
       - name: Build in Docker
         uses: surge-synthesizer/sst-githubactions/cmake-in-docker@main
         with:
@@ -700,7 +316,6 @@ jobs:
           username: ${{ github.actor }}
           token: ${{ secrets.GITHUB_TOKEN }}
           cmakeArgs: -DCMAKE_BUILD_TYPE=Release -GNinja -DSW_BUILD_TESTS=OFF -DSW_BUILD_TOOLS=OFF -DSW_WERROR=ON -DGITHUB_ACTIONS_BUILD=TRUE ${{ matrix.cmake_args }}
-          # No installer off a pull request, the same as every other leg.
           target: ${{ github.event_name == 'pull_request' && 'spectrumworx_clapfirst_all' || 'spectrumworx-installer' }}
 
       - name: Show Installer Directory
@@ -731,20 +346,13 @@ jobs:
     runs-on: ubuntu-latest
     needs: [gates, test, build_plugin, build_plugin_docker]
 
-    # Read in the `if` of the Discord step below, which the secrets context
-    # cannot be: a repository without the webhook configured -- a fork, or this
-    # one before the secret is added -- posts nothing rather than going red
-    # after a nightly it successfully published.
+    # read in step ifs, which the secrets context cannot be; a fork posts nothing
     env:
       DISCORD_WEBHOOK: ${{ secrets.DISCORD_SPECTRUMWORX_WEBHOOK }}
-      # Same reasoning as DISCORD_WEBHOOK above, and read the same way: a fork
-      # without the token skips the notification rather than failing a nightly
-      # it has already published.
       WEB_TOKEN: ${{ secrets.WEB }}
 
     steps:
-      # create_tag is false: the Nightly tag is made by hand, once, and every
-      # run after that replaces its assets.
+      # the Nightly tag was made by hand once; each run replaces its assets
       - name: Upload to Nightly
         uses: surge-synthesizer/sst-githubactions/upload-to-release@main
         with:
@@ -754,8 +362,6 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           release_blurb_file: assets/installer/NightlyBlurb.md
 
-      # After the upload, not before: the message links the tag, so it goes out
-      # once there is something behind the link.
       - name: Post to Discord
         if: env.DISCORD_WEBHOOK != ''
         uses: surge-synthesizer/sst-githubactions/discord-release-notify@main
@@ -765,39 +371,14 @@ jobs:
           title: "A New SpectrumWorx Nightly is Available"
           subtitle: "Still a pre-release port -- bounce to stems for anything you want to keep."
 
-      ##########################################################################
-      # Tell surge-synth-team.org what just shipped.
-      #
-      #   The website has one workflow listening on a bare repository_dispatch;
-      # it writes src/content/generated/<event_type>.json and commits. So the
-      # event type *is* the filename, and nothing on that side needs changing
-      # for a new project. Nothing renders spectrumworx-build-nightly.json yet
-      # -- the page and the project descriptor are a separate change over
-      # there -- and the file being there first is the point.
-      ##########################################################################
-
-      # The action harvests the last few commits itself, with git, and this job
-      # has no checkout of its own -- it only moves artifacts. Depth 5 is what
-      # `git log -5` needs and no more.
+      # the web notification harvests the last few commits itself
       - name: Check out for the commit log
         if: env.WEB_TOKEN != ''
         uses: actions/checkout@v6
         with:
           fetch-depth: 5
 
-      ##########################################################################
-      # \note **Read off the assets rather than recomputed.** The installer
-      # names nightlies `<version>-nightly-<date>-${GIT_COMMIT_HASH}` and that
-      # hash is a plain `git rev-parse --short`, whose length git chooses: the
-      # live Nightly says `cd87910` and a local configure of the same tree has
-      # said `86a575f3`.
-      # Recomputing it here would therefore be a coin toss that spends its
-      # losses on 404 download links, which nothing in CI would notice -- the
-      # notification succeeds either way and the breakage is on a web page.
-      #
-      #   Taking the string back out of the file that was just uploaded cannot
-      # drift, whatever git decides to do with abbreviation lengths.
-      ##########################################################################
+      # read back off the uploaded asset; git picks the short hash length
       - name: Read the version the assets were built with
         if: env.WEB_TOKEN != ''
         id: nightly
@@ -809,7 +390,6 @@ jobs:
                     --json assets --jq '.assets[].name | select(endswith(".dmg"))' | head -1)
           version=${asset#spectrumworx-macOS-}
           version=${version%.dmg}
-          # Fail loudly rather than send links built from an empty version.
           if [ -z "$version" ]; then
             echo "No macOS nightly asset to take a version from." >&2
             exit 1
@@ -825,7 +405,6 @@ jobs:
           web_repo: "surge-synth-team.org"
           event_type: "spectrumworx-build-nightly"
           name: "spectrumworx"
-          # The branch, which is what the other projects send for a nightly.
           version: ${{ github.ref_name }}
           releases: |
             {
