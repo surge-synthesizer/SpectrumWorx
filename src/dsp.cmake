@@ -1,19 +1,5 @@
-# sw-dsp: the engine, the effects and everything they need. No host.
-#
-# This is the target the golden tests run against, and the one stage 4 swaps the
-# SIMD/FFT backend underneath.
-#
-# \note It used to say "no GUI", and forbid JUCE, by way of LE_SW_GUI=0. That
-# macro is gone: it decided whether four setters on Engine::ModuleParameters were
-# virtual, which in a release build decided the layout of every module object, so
-# the engine had two ABIs and only the debug ones matched. The GUI configuration
-# is the one the plugin needs, the UI reference that forces the virtuals is an
-# artefact this design will lose to a two-queue model anyway, and one engine that
-# is always right beats two that agree only in debug.
-#
-# The consequence is that JUCE is now on this target's include path, and the
-# module widget set is on its link line. Nothing here may include clap or
-# src/core/host_interop.
+# sw-dsp: the engine and the effects, which the golden tests run against
+# no host and no JUCE: nothing here may include clap, src/core/host_interop or juce
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
