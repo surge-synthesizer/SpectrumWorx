@@ -369,7 +369,7 @@ jobs:
           webhook: ${{ secrets.DISCORD_SPECTRUMWORX_WEBHOOK }}
           tag: Nightly
           title: "A New SpectrumWorx Nightly is Available"
-          subtitle: "Still a pre-release port -- bounce to stems for anything you want to keep."
+          subtitle: "Pushing towards the next version"
 
       # the web notification harvests the last few commits itself
       - name: Check out for the commit log
@@ -423,6 +423,7 @@ jobs:
 
     env:
       DISCORD_WEBHOOK: ${{ secrets.DISCORD_SPECTRUMWORX_WEBHOOK }}
+      WEB_TOKEN: ${{ secrets.WEB }}
 
     steps:
       - name: Upload to Release
@@ -441,3 +442,35 @@ jobs:
           tag: ${{ github.ref_name }}
           title: "A New SpectrumWorx Release is Available"
           subtitle: "Release ${{ github.ref_name }}"
+
+      # the web notification harvests the last few commits itself
+      - name: Check out for the commit log
+        if: env.WEB_TOKEN != ''
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 5
+
+      # the tag is v3.0.0, the assets are named 3.0.0
+      - name: Read the release version
+        if: env.WEB_TOKEN != ''
+        id: release
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Notify surge-synth-team.org
+        if: env.WEB_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ secrets.WEB }}
+        uses: surge-synthesizer/sst-githubactions/send-web-notification@main
+        with:
+          web_repo: "surge-synth-team.org"
+          event_type: "spectrumworx-build-stable"
+          name: "spectrumworx"
+          version: ${{ github.ref_name }}
+          releases: |
+            {
+                "macos": "${{ github.server_url }}/${{ github.repository }}/releases/download/${{ github.ref_name }}/spectrumworx-macOS-${{ steps.release.outputs.version }}.dmg",
+                "win64": "${{ github.server_url }}/${{ github.repository }}/releases/download/${{ github.ref_name }}/spectrumworx-Windows-${{ steps.release.outputs.version }}.exe",
+                "win64zip": "${{ github.server_url }}/${{ github.repository }}/releases/download/${{ github.ref_name }}/spectrumworx-Windows-${{ steps.release.outputs.version }}.zip",
+                "linux64": "${{ github.server_url }}/${{ github.repository }}/releases/download/${{ github.ref_name }}/spectrumworx-Linux-${{ steps.release.outputs.version }}.deb",
+                "other": "${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}"
+            }
