@@ -32,6 +32,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <optional>
+#include <stdexcept>
 #include <string_view>
 #include <utility>
 #include "le/utility/span.hpp"
@@ -188,10 +189,34 @@ void warningOkCancelBox(TCHAR const *const title, TCHAR const *const question,
 /// edges that genuinely need a JUCE string convert in io/jucePath.hpp.
 /// \see issue #28.
 
+namespace
+{
+// no home directory (a service with no HOME and no account): keep user data in a temp folder
+fs::path const &noHomeFolder(char const *const why)
+{
+    static fs::path const folder([why] {
+        auto const temporary(sst::plugininfra::paths::createTemporaryDirectory("SpectrumWorx"));
+        std::fprintf(stderr, "SpectrumWorx: %s. Keeping user data in %s until it is cleared.\n",
+                     why, temporary.u8string().c_str());
+        return temporary;
+    }());
+    return folder;
+}
+} // anonymous namespace
+
 fs::path const &rootPath()
 {
-    static fs::path const path(sst::plugininfra::paths::bestDocumentsVendorFolderPathFor(
-        "Surge Synth Team", "SpectrumWorx"));
+    static fs::path const path([]() -> fs::path {
+        try
+        {
+            return sst::plugininfra::paths::bestDocumentsVendorFolderPathFor("Surge Synth Team",
+                                                                             "SpectrumWorx");
+        }
+        catch (std::runtime_error const &error)
+        {
+            return noHomeFolder(error.what());
+        }
+    }());
     return path;
 }
 
