@@ -142,52 +142,56 @@ function(add_clapfirst_installer)
 
         add_dependencies(${TGT} ${TGT}_wincollect)
 
-        add_custom_command(
-                TARGET ${TGT}
-                POST_BUILD
-                USES_TERMINAL
-                WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
-                COMMAND ${CMAKE_COMMAND} -E echo "Building the Windows zip"
-                COMMAND ${CMAKE_COMMAND} -E make_directory installer
-                COMMAND 7z a -r installer/${INST_ZIP} ${WINCOL}
-        )
-
-        # sst-cmake defines this when it finds iscc; the CI leg installs Inno
-        # Setup before configuring so that it does. A developer without it gets
-        # the zip and no complaint.
-        if (TARGET innosetup::compiler)
-            message(STATUS "Installer: adding the Inno Setup exe")
-
-            add_dependencies(${TGT} innosetup::compiler)
+        # ${TGT} restages over the copies ci has signed; _winpackage only packages
+        add_custom_target(${TGT}_winpackage)
+        foreach (PKG ${TGT} ${TGT}_winpackage)
             add_custom_command(
-                    TARGET ${TGT}
+                    TARGET ${PKG}
                     POST_BUILD
                     USES_TERMINAL
                     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
-                    COMMAND ${CMAKE_COMMAND} -E echo "Building the Windows installer with $<TARGET_PROPERTY:innosetup::compiler,IMPORTED_LOCATION>"
+                    COMMAND ${CMAKE_COMMAND} -E echo "Building the Windows zip"
                     COMMAND ${CMAKE_COMMAND} -E make_directory installer
-                    COMMAND innosetup::compiler
-                        /O"${CMAKE_BINARY_DIR}/installer"
-                        /F"${WIN_INSTALLER}"
-                        /DName="${CIN_PRODUCT_NAME}"
-                        /DNameCondensed="${CIN_INSTALLER_PREFIX}"
-                        /DVersion="${INST_VERSION}"
-                        # Inno's AppId, which is what an upgrade recognises a
-                        # previous install by. It must never change again.
-                        /DID="D6EF2470-69A9-486B-A3AC-63DB2A4D3618"
-                        /DPublisher="${SW_VENDOR}"
-                        /DURL="${SW_VENDOR_URL}"
-                        /DCLAP /DVST3 /DVST3_IS_SINGLE_FILE /DSA
-                        /DIcon="${SW_PACKAGING}/SpectrumWorxIcon.ico"
-                        /DBanner="${SW_PACKAGING}/SpectrumWorxBanner.png"
-                        /DArch="${SW_INNO_ARCH}"
-                        /DLicense="${SW_LICENSE}"
-                        /DStagedAssets="${WINCOL}"
-                        "$<TARGET_PROPERTY:innosetup::compiler,INSTALL_SCRIPT>"
+                    COMMAND 7z a -r installer/${INST_ZIP} ${WINCOL}
             )
-        else ()
-            message(STATUS "Installer: no Inno Setup compiler, so no exe -- zip only")
-        endif ()
+
+            # sst-cmake defines this when it finds iscc; the CI leg installs Inno
+            # Setup before configuring so that it does. A developer without it gets
+            # the zip and no complaint.
+            if (TARGET innosetup::compiler)
+                message(STATUS "Installer: adding the Inno Setup exe")
+
+                add_dependencies(${PKG} innosetup::compiler)
+                add_custom_command(
+                        TARGET ${PKG}
+                        POST_BUILD
+                        USES_TERMINAL
+                        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+                        COMMAND ${CMAKE_COMMAND} -E echo "Building the Windows installer with $<TARGET_PROPERTY:innosetup::compiler,IMPORTED_LOCATION>"
+                        COMMAND ${CMAKE_COMMAND} -E make_directory installer
+                        COMMAND innosetup::compiler
+                            /O"${CMAKE_BINARY_DIR}/installer"
+                            /F"${WIN_INSTALLER}"
+                            /DName="${CIN_PRODUCT_NAME}"
+                            /DNameCondensed="${CIN_INSTALLER_PREFIX}"
+                            /DVersion="${INST_VERSION}"
+                            # Inno's AppId, which is what an upgrade recognises a
+                            # previous install by. It must never change again.
+                            /DID="D6EF2470-69A9-486B-A3AC-63DB2A4D3618"
+                            /DPublisher="${SW_VENDOR}"
+                            /DURL="${SW_VENDOR_URL}"
+                            /DCLAP /DVST3 /DVST3_IS_SINGLE_FILE /DSA
+                            /DIcon="${SW_PACKAGING}/SpectrumWorxIcon.ico"
+                            /DBanner="${SW_PACKAGING}/SpectrumWorxBanner.png"
+                            /DArch="${SW_INNO_ARCH}"
+                            /DLicense="${SW_LICENSE}"
+                            /DStagedAssets="${WINCOL}"
+                            "$<TARGET_PROPERTY:innosetup::compiler,INSTALL_SCRIPT>"
+                )
+            else ()
+                message(STATUS "Installer: no Inno Setup compiler, so no exe -- zip only")
+            endif ()
+        endforeach ()
     else ()
         message(STATUS "Installer: installer/${INST_ZIP}")
         add_custom_command(
