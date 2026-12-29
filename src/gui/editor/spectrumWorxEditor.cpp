@@ -1051,6 +1051,11 @@ PopupMenu::OnChosen SpectrumWorxEditor::effectMenuCallback(EffectMenuTarget cons
     };
 }
 
+namespace
+{
+constexpr char effectMenuName[]{"Effect Menu"};
+} // anonymous namespace
+
 void SpectrumWorxEditor::showEffectMenuAt(juce::Point<int> const screenPosition)
 {
     auto const target(effectMenuTargetAt(mainArea_.getLocalPoint(nullptr, screenPosition)));
@@ -1061,7 +1066,8 @@ void SpectrumWorxEditor::showEffectMenuAt(juce::Point<int> const screenPosition)
     // the main area rather than the strip that was clicked: a strip can be
     // replaced under an open menu, which JUCE would take as its cue to dismiss
     moduleMenu_.menuWithHeader(header.toRawUTF8())
-        .showAtScreenPosition(mainArea_, screenPosition, effectMenuCallback(target));
+        .showAtScreenPosition(mainArea_, effectMenuName, screenPosition,
+                              effectMenuCallback(target));
 }
 
 void SpectrumWorxEditor::applyEffectMenuChoice(EffectMenuTarget const target,
@@ -2883,7 +2889,7 @@ void SpectrumWorxEditor::ModuleMenuButton::clicked()
     EffectMenuTarget const target{EffectMenuTarget::append, editor.nextAvailableModuleSlot_};
     auto const header(editor.effectMenuHeader(target));
     editor.moduleMenu_.menuWithHeader(header.toRawUTF8())
-        .showCenteredAtRight(*this, editor.effectMenuCallback(target));
+        .showCenteredAtRight(*this, effectMenuName, editor.effectMenuCallback(target));
 }
 
 SpectrumWorxEditor::DropIndicator::DropIndicator(juce::Component &parent)
@@ -3311,11 +3317,12 @@ void SpectrumWorxEditor::LFODisplay::buttonClicked(juce::Button *const pButton)
         if (!type_.menuActive())
         {
             juce::Component::SafePointer<LFODisplay> pThis(this);
-            type_.showCenteredAtRight(waveform_, [pThis](bool const selectionChanged) {
-                if (!pThis || !selectionChanged)
-                    return;
-                pThis->setWaveform(pThis->type_.getSelectedID());
-            });
+            type_.showCenteredAtRight(waveform_, "LFO Waveform Menu",
+                                      [pThis](bool const selectionChanged) {
+                                          if (!pThis || !selectionChanged)
+                                              return;
+                                          pThis->setWaveform(pThis->type_.getSelectedID());
+                                      });
         }
     }
     else
@@ -4321,21 +4328,23 @@ void SpectrumWorxEditor::SampleArea::showSourceMenu()
                       LE::IO::pathToUTF8(factorySamples[sample].stem()).c_str());
 
     juce::Component::SafePointer<SpectrumWorxEditor> pEditor(&editor);
-    menu_.showCenteredBelow(*this, [this, pEditor, factorySamples](PopupMenu::OptionalID chosen) {
-        if (!pEditor || !chosen)
-            return;
-        switch (*chosen)
-        {
-        case browse:
-            return browseForFile();
-        case mainAsSideChain:
-            return pEditor->sideChainSourceSelected(SideChainSource::Main);
-        case hostSideChain:
-            return pEditor->sideChainSourceSelected(SideChainSource::Host);
-        default:
-            return pEditor->newSampleFileSelected(factorySamples[*chosen - firstFactorySample]);
-        }
-    });
+    menu_.showCenteredBelow(*this, "Sidechain Source Menu",
+                            [this, pEditor, factorySamples](PopupMenu::OptionalID chosen) {
+                                if (!pEditor || !chosen)
+                                    return;
+                                switch (*chosen)
+                                {
+                                case browse:
+                                    return browseForFile();
+                                case mainAsSideChain:
+                                    return pEditor->sideChainSourceSelected(SideChainSource::Main);
+                                case hostSideChain:
+                                    return pEditor->sideChainSourceSelected(SideChainSource::Host);
+                                default:
+                                    return pEditor->newSampleFileSelected(
+                                        factorySamples[*chosen - firstFactorySample]);
+                                }
+                            });
 }
 
 void SpectrumWorxEditor::SampleArea::browseForFile()

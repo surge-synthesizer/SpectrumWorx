@@ -267,6 +267,15 @@ juce::Drawable const *Theme::getDefaultFolderImage()
     return folderIcon_.get();
 }
 
+void Theme::preparePopupMenuWindow(juce::Component &window)
+{
+    if (menuName_.isNotEmpty())
+        window.setTitle(menuName_);
+    // a submenu opens over its parent, and JUCE does not say which one it is
+    else if (auto const *const pParent = juce::Component::getCurrentlyModalComponent())
+        window.setTitle(pParent->getTitle());
+}
+
 int Theme::getMenuWindowFlags()
 {
     // Implementation note:
