@@ -81,6 +81,11 @@ editor:
 6. the selected control's LFO
 7. the sidechain source and its lock, undo, redo and the panel button
 
+The first time the keyboard reaches the editor it goes on to the first control in
+that order, however late the host hands it over. The editor takes it back itself
+when what had it is going away, such as a removed module; the tab key then goes to
+the first control and Shift + Tab to the last.
+
 A click still never takes the keyboard where it did not before: newly focusable
 widgets set `setMouseClickGrabsKeyboardFocus( false )`. The keyboard selecting a
 module control is the same selection a click makes.

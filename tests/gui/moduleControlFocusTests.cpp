@@ -238,6 +238,68 @@ void scrollOnce(juce::Component &widget, float const deltaY)
 }
 } // anonymous namespace
 
+TEST_CASE("The keyboard starts on the editor's first control", "[gui][accessibility][focus]")
+{
+    SWTest::HostSideJuce const juceIsUp;
+
+    if (!SWTest::aWindowCanBeMade())
+        SKIP(SWTest::noWindow);
+
+    SWTest::Instance instance;
+    instance.openEditor();
+    auto &editor(instance.editor());
+
+    // inside a parent, as the shim has it: juce's tab key needs one
+    juce::Component window;
+    window.setSize(editor.getWidth(), editor.getHeight());
+    auto const show([&window] {
+        window.setVisible(true);
+        window.addToDesktop(0);
+        window.toFront(true);
+    });
+    SECTION("given to it as it is attached")
+    {
+        window.addAndMakeVisible(editor);
+        show();
+    }
+    SECTION("given to the window later")
+    {
+        auto &hidden(static_cast<juce::Component &>(editor));
+        hidden.setVisible(false);
+        window.addChildComponent(editor);
+        show();
+        // the window first and then the news of it, as a host's click has it
+        window.getPeer()->grabFocus();
+        REQUIRE_FALSE(editor.hasKeyboardFocus(true));
+        hidden.setVisible(true);
+        window.getPeer()->handleFocusGain();
+    }
+    if (!editor.hasKeyboardFocus(true))
+        SKIP(keyboardRefused);
+
+    auto const pTraverser(editor.createKeyboardFocusTraverser());
+    auto const order(pTraverser->getAllComponents(&editor));
+    REQUIRE(order.size() > 1);
+    CHECK(order.front()->hasKeyboardFocus(false));
+    CHECK(editor.activeControl() == nullptr);
+
+    // later on the editor takes it to keep it from a strip that is going
+    auto *const pPeer(editor.getPeer());
+    REQUIRE(pPeer != nullptr);
+
+    editor.grabKeyboardFocus();
+    CHECK(editor.hasKeyboardFocus(false));
+    pPeer->handleKeyPress(juce::KeyPress(juce::KeyPress::tabKey));
+    CHECK(order.front()->hasKeyboardFocus(false));
+
+    editor.grabKeyboardFocus();
+    pPeer->handleKeyPress(
+        juce::KeyPress(juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0));
+    CHECK(order.back()->hasKeyboardFocus(false));
+
+    instance.closeEditor();
+}
+
 TEST_CASE("Dragging a knob the LFO owns moves nothing and deselects nothing", "[gui][modules][lfo]")
 {
     SWTest::HostSideJuce const juceIsUp;
