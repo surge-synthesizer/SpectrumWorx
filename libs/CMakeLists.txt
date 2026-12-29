@@ -68,6 +68,9 @@ target_compile_definitions(juce_core INTERFACE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=
 # one this whole tree is already built with.
 target_compile_definitions(juce_audio_formats INTERFACE JUCE_USE_MP3AUDIOFORMAT=1)
 
+# what a screen reader calls a window with no title, otherwise "JUCE Application"
+target_compile_definitions(juce_gui_basics INTERFACE JucePlugin_Name="SpectrumWorx")
+
 ################################################################################
 # sw-juce -- the one target that compiles JUCE.
 #

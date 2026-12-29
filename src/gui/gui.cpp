@@ -539,31 +539,34 @@ juce::PopupMenu PopupMenu::build(int const tickedIndex) const
 
 /// \note The 1 x 1 area is what gets the menu on the right side rather than
 /// under the owner: juce::PopupMenu puts it below whatever it is given.
-void PopupMenu::showCenteredAtRight(juce::Component const &owner, OnChosen onChosen) const
+void PopupMenu::showCenteredAtRight(juce::Component const &owner, juce::String const &name,
+                                    OnChosen onChosen) const
 {
-    showAt(owner, {owner.getWidth() + 9, (owner.getHeight() / 2) - (menuHeight_ / 2), 1, 1},
+    showAt(owner, name, {owner.getWidth() + 9, (owner.getHeight() / 2) - (menuHeight_ / 2), 1, 1},
            std::move(onChosen));
 }
 
-void PopupMenu::showCenteredBelow(juce::Component const &owner, OnChosen onChosen) const
+void PopupMenu::showCenteredBelow(juce::Component const &owner, juce::String const &name,
+                                  OnChosen onChosen) const
 {
     int const width(owner.getWidth());
     int const overhang(menuWidth_ - width);
-    showAt(owner, {(overhang > 0) ? -(overhang / 2) : 0, 0, width, owner.getHeight()},
+    showAt(owner, name, {(overhang > 0) ? -(overhang / 2) : 0, 0, width, owner.getHeight()},
            std::move(onChosen));
 }
 
-void PopupMenu::showAtScreenPosition(juce::Component const &owner,
+void PopupMenu::showAtScreenPosition(juce::Component const &owner, juce::String const &name,
                                      juce::Point<int> const screenPosition, OnChosen onChosen) const
 {
     juce::Point<int> const position(owner.getLocalPoint(nullptr, screenPosition));
-    showAt(owner, {position.getX(), position.getY(), 1, 1}, std::move(onChosen));
+    showAt(owner, name, {position.getX(), position.getY(), 1, 1}, std::move(onChosen));
 }
 
-void PopupMenu::showAt(juce::Component const &owner, juce::Rectangle<int> const area,
-                       OnChosen onChosen) const
+void PopupMenu::showAt(juce::Component const &owner, juce::String const &name,
+                       juce::Rectangle<int> const area, OnChosen onChosen) const
 {
     menuActive_ = true;
+    Theme::MenuNameScope const nameScope(name);
     // `this` in the callback: a menu can outlive what opened it -- the host can
     // close the editor while it is down -- but not the menu object itself, every
     // caller owning its menu as a member. \see ~SpectrumWorxEditor()
@@ -684,19 +687,19 @@ bool PopupMenuWithSelection::handleNewSelection(OptionalID const &chosenMenuEntr
 }
 
 void PopupMenuWithSelection::showCenteredAtRight(juce::Component const &owner,
-                                                 OnSelection onSelection)
+                                                 juce::String const &name, OnSelection onSelection)
 {
     PopupMenu::showCenteredAtRight(
-        owner, [this, onSelection = std::move(onSelection)](OptionalID const &chosen) {
+        owner, name, [this, onSelection = std::move(onSelection)](OptionalID const &chosen) {
             onSelection(handleNewSelection(chosen));
         });
 }
 
 void PopupMenuWithSelection::showCenteredBelow(juce::Component const &owner,
-                                               OnSelection onSelection)
+                                               juce::String const &name, OnSelection onSelection)
 {
     PopupMenu::showCenteredBelow(
-        owner, [this, onSelection = std::move(onSelection)](OptionalID const &chosen) {
+        owner, name, [this, onSelection = std::move(onSelection)](OptionalID const &chosen) {
             onSelection(handleNewSelection(chosen));
         });
 }
@@ -750,19 +753,20 @@ void ComboBox::showMenu(std::function<void(bool)> onValueChanged)
     if (menuActive())
         return;
 
-    showCenteredBelow(*this, [self = juce::Component::SafePointer<ComboBox>(this),
-                              onValueChanged = std::move(onValueChanged)](bool const valueChanged) {
-        if (!self)
-            return;
-        if (valueChanged)
-        {
-            self->grabKeyboardFocus();
-            self->repaint();
-            Accessibility::announceValueChange(*self);
-        }
-        if (onValueChanged)
-            onValueChanged(valueChanged);
-    });
+    showCenteredBelow(*this, accessibleTitle() + " Menu",
+                      [self = juce::Component::SafePointer<ComboBox>(this),
+                       onValueChanged = std::move(onValueChanged)](bool const valueChanged) {
+                          if (!self)
+                              return;
+                          if (valueChanged)
+                          {
+                              self->grabKeyboardFocus();
+                              self->repaint();
+                              Accessibility::announceValueChange(*self);
+                          }
+                          if (onValueChanged)
+                              onValueChanged(valueChanged);
+                      });
 }
 
 std::unique_ptr<juce::AccessibilityHandler> ComboBox::createAccessibilityHandler()
@@ -1470,6 +1474,7 @@ class ParameterMenu::ValueTypein final : public juce::PopupMenu::CustomComponent
         editor_.setIndents(6, 0);
         editor_.setJustification(juce::Justification::centredLeft);
         editor_.setFont(Theme::singleton().Theme::getPopupMenuFont());
+        editor_.setTitle(parameter.parameterName());
         editor_.addListener(this);
         addAndMakeVisible(editor_);
     }

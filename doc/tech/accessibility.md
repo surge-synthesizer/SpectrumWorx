@@ -96,6 +96,19 @@ each strip's controls, the selected module's controls, the LFO and the sidechain
 source. Its last entry toggles the focus debugger, a red box over whatever has
 the keyboard and a line on stdout with its title and traversal order.
 
+## Menu names
+
+A `GUI::PopupMenu` opens as its own desktop window, and a screen reader reads the
+window's title. Every `show...()` takes that name ("Zoom Menu", "Effect Menu"),
+and `Theme::preparePopupMenuWindow()` sets it. A submenu takes its parent's name,
+JUCE not saying which one is opening.
+
+JUCE gives a window with no title `JucePlugin_Name`, which `libs/CMakeLists.txt`
+defines; without it the name is "JUCE Application".
+
+The parameter menus and the navigation menu open inside the editor and have no
+window to name. The type-in field in a parameter menu is named after the parameter.
+
 ## Not done
 
 - The About page's body text has no label; its links are reachable.

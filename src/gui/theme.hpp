@@ -137,6 +137,17 @@ class Theme final : public juce::LookAndFeel_V2
     /// which is all of it.
     void takeColours();
 
+  public:
+    /// \brief Names the menu window opened while it lives, for a screen reader.
+    class MenuNameScope
+    {
+      public:
+        explicit MenuNameScope(juce::String const &name) { singleton().menuName_ = name; }
+        ~MenuNameScope() { singleton().menuName_.clear(); }
+        MenuNameScope(MenuNameScope const &) = delete; // makes non-copyable
+        MenuNameScope &operator=(MenuNameScope const &) = delete;
+    };
+
   public: // juce::LookAndFeel_V2 overrides
     void drawLinearSliderBackground(juce::Graphics &, int x, int y, int width, int height,
                                     float sliderPos, float minSliderPos, float maxSliderPos,
@@ -154,6 +165,7 @@ class Theme final : public juce::LookAndFeel_V2
     /// pinned to juce_FileBrowserComponent.h's.
     juce::Drawable const *getDefaultFolderImage() override;
     int getMenuWindowFlags() override;
+    void preparePopupMenuWindow(juce::Component &) override;
     juce::Font getPopupMenuFont() override;
     int getSliderThumbRadius(juce::Slider &) override;
     int getTabButtonSpaceAroundImage() override { return 0; }
@@ -205,6 +217,8 @@ class Theme final : public juce::LookAndFeel_V2
     juce::Font const labelFont_;
 
     std::unique_ptr<juce::Drawable> folderIcon_;
+
+    juce::String menuName_;
 
     /// Which ColourMap::generation() the two above were taken from.
     std::uint32_t palette_;

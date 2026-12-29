@@ -82,6 +82,29 @@ std::ptrdiff_t positionOf(std::vector<juce::Component *> const &order,
     return found - order.begin();
 }
 
+template <typename Widget> Widget *firstDescendantOfType(juce::Component &component)
+{
+    for (auto *const pChild : component.getChildren())
+    {
+        if (auto *const pWidget = dynamic_cast<Widget *>(pChild))
+            return pWidget;
+        if (auto *const pWidget = firstDescendantOfType<Widget>(*pChild))
+            return pWidget;
+    }
+    return nullptr;
+}
+
+/// what a screen reader calls the menu that is open
+juce::String openMenuName()
+{
+    auto *const pMenu(juce::Component::getCurrentlyModalComponent());
+    REQUIRE(pMenu != nullptr);
+    REQUIRE(pMenu->isOnDesktop());
+    auto const name(pMenu->getTitle());
+    juce::PopupMenu::dismissAllActiveMenus();
+    return name;
+}
+
 //------------------------------------------------------------------------------
 } // anonymous namespace
 //------------------------------------------------------------------------------
@@ -189,6 +212,88 @@ TEST_CASE("The menu keys raise a control's parameter menu, as in Six Sines",
     }
 
     CHECK(juce::Component::getNumCurrentlyModalComponents() == 1);
+    juce::PopupMenu::dismissAllActiveMenus();
+}
+
+TEST_CASE("A menu in its own window says which menu it is", "[gui][accessibility][menu]")
+{
+    if (!SWTest::aWindowCanBeMade())
+        SKIP(SWTest::noWindow);
+
+    SWTest::HostSideJuce const juceIsUp;
+    SWTest::Instance instance;
+    instance.openEditor(Editor::PanelPlacement::overlay);
+    auto &editor(instance.editor());
+
+    SECTION("a settings combo box")
+    {
+        editor.showSettings(Editor::interfacePageIndex);
+        auto *const pBox(firstDescendantOfType<GUI::TitledComboBox>(editor));
+        REQUIRE(pBox != nullptr);
+        auto const pHandler(pBox->createAccessibilityHandler());
+        CHECK(pHandler->getActions().invoke(juce::AccessibilityActionType::press));
+        CHECK(openMenuName() == pHandler->getTitle() + " Menu");
+    }
+    SECTION("the effect menu")
+    {
+        editor.showEffectMenuAt(editor.localPointToGlobal(editor.getLocalBounds().getCentre()));
+        CHECK(openMenuName() == "Effect Menu");
+    }
+    SECTION("a submenu of the effect menu")
+    {
+        editor.showEffectMenuAt(editor.localPointToGlobal(editor.getLocalBounds().getCentre()));
+        auto *const pMenu(juce::Component::getCurrentlyModalComponent());
+        REQUIRE(pMenu != nullptr);
+        for (auto *const pItem : pMenu->getChildren())
+        {
+            auto const pHandler(pItem->createAccessibilityHandler());
+            if (pHandler && pHandler->getActions().invoke(juce::AccessibilityActionType::showMenu))
+                break;
+        }
+        REQUIRE(juce::Component::getCurrentlyModalComponent() != pMenu);
+        CHECK(openMenuName() == "Effect Menu");
+    }
+    SECTION("the sidechain source")
+    {
+        auto *const pArea(firstDescendantOfType<Editor::SampleArea>(editor));
+        REQUIRE(pArea != nullptr);
+        auto const pHandler(pArea->createAccessibilityHandler());
+        CHECK(pHandler->getActions().invoke(juce::AccessibilityActionType::press));
+        CHECK(openMenuName() == "Sidechain Source Menu");
+    }
+    SECTION("the LFO waveform")
+    {
+        auto &strip(stripWith(editor, "Freeze"));
+        auto *const pControl(firstControlOfType<GUI::ModuleKnob>(strip));
+        REQUIRE(pControl != nullptr);
+        editor.moduleControlActivated(*pControl, 0.0, 1.0, 0.0);
+        REQUIRE(editor.lfoDisplay() != nullptr);
+        auto *const pWell(
+            firstDescendantOfType<Editor::LFODisplay::WaveformButton>(*editor.lfoDisplay()));
+        REQUIRE(pWell != nullptr);
+        pWell->setToggleState(!pWell->getToggleState(), juce::sendNotificationSync);
+        CHECK(openMenuName() == "LFO Waveform Menu");
+    }
+}
+
+TEST_CASE("The type-in field in a parameter menu is named after the parameter",
+          "[gui][accessibility][menu]")
+{
+    SWTest::HostSideJuce const juceIsUp;
+    SWTest::Instance instance;
+    instance.openEditor();
+    auto &editor(instance.editor());
+
+    auto &strip(stripWith(editor, "Freeze"));
+    auto *const pControl(firstControlOfType<GUI::ModuleKnob>(strip));
+    REQUIRE(pControl != nullptr);
+    pControl->widget().keyPressed(key(juce::KeyPress::F10Key, juce::ModifierKeys::shiftModifier));
+
+    auto *const pMenu(juce::Component::getCurrentlyModalComponent());
+    REQUIRE(pMenu != nullptr);
+    auto *const pField(firstDescendantOfType<juce::TextEditor>(*pMenu));
+    REQUIRE(pField != nullptr);
+    CHECK(pField->getTitle() == "Module 1 - " + juce::String(pControl->name()));
     juce::PopupMenu::dismissAllActiveMenus();
 }
 

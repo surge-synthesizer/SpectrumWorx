@@ -489,13 +489,14 @@ class PopupMenu
     juce::String const &getItemShortText(unsigned int itemIndex) const;
 
     /// \note Asynchronous, JUCE 8 defaulting JUCE_MODAL_LOOPS_PERMITTED to 0.
-    void showCenteredAtRight(juce::Component const &, OnChosen) const;
-    void showCenteredBelow(juce::Component const &, OnChosen) const;
+    /// \param name what a screen reader calls the menu's window
+    void showCenteredAtRight(juce::Component const &, juce::String const &name, OnChosen) const;
+    void showCenteredBelow(juce::Component const &, juce::String const &name, OnChosen) const;
     /// \brief With its corner at \p screenPosition, which is what a right-click
     /// menu wants: it belongs to the point that was clicked, not to a widget.
     /// \p owner is what it is drawn beside all the same. \see showAt().
-    void showAtScreenPosition(juce::Component const &owner, juce::Point<int> screenPosition,
-                              OnChosen) const;
+    void showAtScreenPosition(juce::Component const &owner, juce::String const &name,
+                              juce::Point<int> screenPosition, OnChosen) const;
 
     ////////////////////////////////////////////////////////////////////////////
     ///
@@ -549,7 +550,8 @@ class PopupMenu
     /// stopped being measured in those the moment the editor took a zoom.
     ///
     ////////////////////////////////////////////////////////////////////////////
-    void showAt(juce::Component const &owner, juce::Rectangle<int> area, OnChosen) const;
+    void showAt(juce::Component const &owner, juce::String const &name, juce::Rectangle<int> area,
+                OnChosen) const;
 
   protected:
     /// Which entry build() should tick. PopupMenuWithSelection drives it; a
@@ -591,8 +593,8 @@ class PopupMenuWithSelection : public PopupMenu
     juce::String const &getSelectedItemShortText() const;
     Artwork const *getSelectedItemIcon() const;
 
-    void showCenteredAtRight(juce::Component const &, OnSelection);
-    void showCenteredBelow(juce::Component const &, OnSelection);
+    void showCenteredAtRight(juce::Component const &, juce::String const &name, OnSelection);
+    void showCenteredBelow(juce::Component const &, juce::String const &name, OnSelection);
 
     void clear();
 
