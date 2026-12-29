@@ -214,6 +214,9 @@ SpectrumWorxEditor::~SpectrumWorxEditor()
 {
     LE_ASSERT(GUI::isThisTheGUIThread());
 
+    // the grab below is not an arrival
+    awaitingFirstFocus_ = false;
+
     // First: nothing may reach a dying editor.
     stopTimer();
     editorHost_.editorClosed(*this);
@@ -519,8 +522,27 @@ void SpectrumWorxEditor::setDefaultFocusHandling()
 /// moment it can hold focus.
 void SpectrumWorxEditor::parentHierarchyChanged()
 {
-    if (isShowing() || isOnDesktop())
-        grabKeyboardFocus();
+    // the window may have handed it over before saying it has the editor
+    if ((isShowing() || isOnDesktop()) && !hasKeyboardFocus(true))
+        focusFirstControl();
+}
+
+void SpectrumWorxEditor::focusFirstControl()
+{
+    if (auto *const pFirst = createKeyboardFocusTraverser()->getDefaultComponent(this))
+        pFirst->grabKeyboardFocus();
+}
+
+// the host may give its window the keyboard long after it takes the editor
+void SpectrumWorxEditor::focusGained(juce::Component::FocusChangeType const cause)
+{
+    if (std::exchange(awaitingFirstFocus_, false) && (cause != focusChangedByMouseClick))
+        focusFirstControl();
+}
+
+void SpectrumWorxEditor::focusOfChildComponentChanged(juce::Component::FocusChangeType)
+{
+    awaitingFirstFocus_ = false;
 }
 
 void SpectrumWorxEditor::setUpAccessibility()
@@ -4412,6 +4434,9 @@ SpectrumWorxEditor::Settings::Settings() /// \throws std::bad_alloc Out of memor
     addTab("About", ColourMap::getColour(ColourMap::Transparent), &aboutPage_, false);
 
     LE_ASSERT(getNumTabs() == numberOfSettingsPages);
+
+    // juce keeps the tab key inside the bar, or out of it
+    getTabbedButtonBar().setFocusContainerType(FocusContainerType::focusContainer);
 
     // the tabs, then whichever page is showing, each page top to bottom
     using Accessibility::setTraversalOrder;

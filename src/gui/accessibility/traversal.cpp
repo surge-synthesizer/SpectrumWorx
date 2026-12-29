@@ -130,6 +130,15 @@ juce::Component *Traverser::neighbour(juce::Component *const current, int const 
     if (!current)
         return nullptr;
 
+    // from the editor itself the tab key goes in, there being nothing beside it
+    if ((purpose_ == Purpose::keyboard) && current->isKeyboardFocusContainer())
+    {
+        auto const inside(getAllComponents(current));
+        if (inside.empty())
+            return nullptr;
+        return (step > 0) ? inside.front() : inside.back();
+    }
+
     auto *const pContainer(purpose_ == Purpose::keyboard ? current->findKeyboardFocusContainer()
                                                          : current->findFocusContainer());
     if (!pContainer)

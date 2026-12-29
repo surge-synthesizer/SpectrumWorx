@@ -622,6 +622,9 @@ class SpectrumWorxEditor final : private SkinLifetime,
     static constexpr std::uint8_t noSlotAwaitingFocus{0xFF};
     std::uint8_t slotAwaitingFocus_{noSlotAwaitingFocus};
 
+    /// until the keyboard has been anywhere in this editor
+    bool awaitingFirstFocus_{true};
+
     /// a removal from the keyboard, which the add button may answer
     bool focusAddButtonIfSlotEmpty_{false};
 
@@ -751,6 +754,10 @@ class SpectrumWorxEditor final : private SkinLifetime,
 
   private:
     void parentHierarchyChanged() override;
+    void focusGained(juce::Component::FocusChangeType) override;
+    void focusOfChildComponentChanged(juce::Component::FocusChangeType) override;
+
+    void focusFirstControl();
 
     /// command-N for the navigation menu, whatever has the keyboard
     bool keyPressed(juce::KeyPress const &) override;

@@ -349,6 +349,42 @@ TEST_CASE("The tab key walks the knobs, then the rack in slot order", "[gui][acc
     CHECK(positionOf(moved, secondKnob) < positionOf(moved, firstKnob));
 }
 
+TEST_CASE("The tab key goes into the editor when the editor itself has the keyboard",
+          "[gui][accessibility][focus]")
+{
+    SWTest::HostSideJuce const juceIsUp;
+    SWTest::Instance instance;
+    instance.openEditor();
+    auto &editor(instance.editor());
+    stripWith(editor, "Freeze");
+
+    GUI::Accessibility::Traverser traverser(GUI::Accessibility::Traverser::Purpose::keyboard);
+    auto const order(traverser.getAllComponents(&editor));
+    REQUIRE(order.size() > 1);
+
+    CHECK(traverser.getNextComponent(&editor) == order.front());
+    CHECK(traverser.getPreviousComponent(&editor) == order.back());
+}
+
+TEST_CASE("The tab key reaches the settings tabs, then the page", "[gui][accessibility][focus]")
+{
+    SWTest::HostSideJuce const juceIsUp;
+    SWTest::Instance instance;
+    instance.openEditor(Editor::PanelPlacement::overlay);
+    auto &editor(instance.editor());
+    editor.showSettings(Editor::aboutPageIndex);
+
+    auto const pTraverser(editor.createKeyboardFocusTraverser());
+    auto const order(pTraverser->getAllComponents(&editor));
+    REQUIRE(order.size() > 3);
+    CHECK(order[0]->getName() == "Engine");
+    CHECK(order[1]->getName() == "GUI");
+    CHECK(order[2]->getName() == "About");
+
+    // asked of the tab itself, as the tab key does
+    CHECK(order[2]->createKeyboardFocusTraverser()->getNextComponent(order[2]) == order[3]);
+}
+
 TEST_CASE("Return opens a folder in the preset browser and backspace leaves it",
           "[gui][accessibility][presets]")
 {
