@@ -95,6 +95,13 @@ if (MSVC)
     string(APPEND CMAKE_C_FLAGS " /utf-8")
     add_compile_options(/FS) # belt and braces beside /Z7 above
 endif ()
+
+# gcc can use mm0 as scratch without emms, leaving x87 broken for the next plugin
+if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+    message(STATUS "Disabling MMX on x86-64 gcc")
+    add_compile_options(-mno-mmx)
+endif ()
+
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 set(CMAKE_C_VISIBILITY_PRESET hidden)
 set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
