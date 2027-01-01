@@ -474,6 +474,10 @@ class SpectrumWorxEditor final : private SkinLifetime,
     /// strip in the rack it is on, then \p parameterName. \see issue #203.
     juce::String moduleParameterMenuName(SW::Module const &, char const *parameterName) const;
 
+    /// what a screen reader says for the same: the name, then the module
+    juce::String moduleParameterAccessibleName(SW::Module const &,
+                                               juce::String const &parameterName) const;
+
     ////////////////////////////////////////////////////////////////////////////
     ///
     /// \brief Turns \p control's LFO on or off. `[main-thread]`
@@ -1286,6 +1290,7 @@ class SpectrumWorxEditor final : private SkinLifetime,
             /// parameters a point means is geometry, and a headless run can ask.
             virtual void notePressAt(float /*position*/) {}
 
+            juce::String accessibleName() const override;
             juce::String parameterName() const override;
             juce::String parameterValueText() const override;
             ParameterID parameterID() const override;
@@ -1353,6 +1358,8 @@ class SpectrumWorxEditor final : private SkinLifetime,
             {
             }
 
+            juce::String accessibleName() const override;
+
           protected:
             ~ParameterButtonMenu() = default;
 
@@ -1401,12 +1408,18 @@ class SpectrumWorxEditor final : private SkinLifetime,
             /// \p title what a screen reader calls the letter
             SyncButton(LFODisplay &parent, unsigned int x, char const *text, char const *title);
 
+            juce::String accessibleName() const override;
+            std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+
           private: // juce::Component overrides
             void mouseDown(juce::MouseEvent const &) override;
             bool keyPressed(juce::KeyPress const &) override;
 
           private: // ParameterMenu
             juce::Component &menuOwner() override { return *this; }
+
+          private:
+            LFODisplay const &parent_;
         }; // class SyncButton
 
         ////////////////////////////////////////////////////////////////////////

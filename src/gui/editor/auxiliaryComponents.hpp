@@ -142,6 +142,7 @@ class SharedModuleControls : public WidgetBase<>
         /// selectedThumb_ names. \see ModuleControl<>
         juce::Component &menuOwner() override { return *this; }
 
+        juce::String accessibleName() const override;
         juce::String parameterName() const override;
         juce::String parameterValueText() const override;
         ParameterID parameterID() const override { return parameterMenuID(); }

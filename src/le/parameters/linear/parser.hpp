@@ -14,6 +14,7 @@
 #include "tag.hpp"
 
 #include "le/parameters/parser_fwd.hpp"
+#include "le/parameters/timeText.hpp"
 #include "le/parameters/uiElements.hpp" // DisplayValueTransformer
 #include "le/utility/lexicalCast.hpp"
 
@@ -37,11 +38,12 @@ template <class Parameter>
 ParsedValue parse(char const *const text, SW::Engine::Setup const &engineSetup,
                   LinearParameterTag const &)
 {
-    auto const displayValue(Utility::parseNumber(text));
+    using Display = DisplayValueTransformer<Parameter>;
+    auto const displayValue(isMilliseconds(Display::Suffix::c_str()) ? parseMilliseconds(text)
+                                                                     : Utility::parseNumber(text));
     if (!displayValue)
         return {};
-    return DisplayValueTransformer<Parameter>::inverse(static_cast<float>(*displayValue),
-                                                       engineSetup);
+    return Display::inverse(static_cast<float>(*displayValue), engineSetup);
 }
 
 } // namespace LE::Parameters::Detail

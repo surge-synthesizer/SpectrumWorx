@@ -1394,8 +1394,13 @@ TEST_CASE("A period reads as a note value when synced and as a time when free", 
     /// is two seconds whatever the host's tempo is -- the same constant the file
     /// format converts a free period through. A tempo change may not move what a
     /// free LFO reads any more than it moves what it runs at.
-    CHECK(shown(1.0f, LFO::Free) == "2000.0 ms");
-    CHECK(shown(0.5f, LFO::Free) == "1000.0 ms");
+    CHECK(shown(0.125f, LFO::Free) == "250.0 ms");
+
+    // seconds from a second up, the figure as printed deciding which
+    CHECK(shown(0.49995f, LFO::Free) == "999.9 ms");
+    CHECK(shown(0.49999f, LFO::Free) == "1.000 s");
+    CHECK(shown(0.5f, LFO::Free) == "1.000 s");
+    CHECK(shown(2.76185f, LFO::Free) == "5.524 s");
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1441,6 +1446,16 @@ TEST_CASE("A period reads back the note value it displays", "[lfo]")
 
         // and the grid the text carried, which is the one it was printed on
         CHECK(parsed->second == row.syncTypes);
+    }
+
+    // either unit, and a bare number is milliseconds
+    for (char const *const text : {"5.5 s", "5.5s", "5.5 S", "5.5 sec.", "5.5 seconds", "5500 ms",
+                                   "5500 milliseconds", "5500"})
+    {
+        CAPTURE(text);
+        auto const parsed(LFOImpl::parsePeriodScale(text, LFO::Free, timing));
+        REQUIRE(parsed.has_value());
+        CHECK(shown(parsed->first, LFO::Free) == "5.500 s");
     }
 
     // Text no period corresponds to is nothing, not zero.

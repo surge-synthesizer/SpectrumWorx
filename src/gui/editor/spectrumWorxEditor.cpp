@@ -26,6 +26,7 @@
 
 #include "le/parameters/lfo.hpp"
 #include "le/parameters/printer.hpp"
+#include "le/parameters/timeText.hpp"
 #include "le/parameters/uiElements.hpp"
 #include "le/spectrumworx/presetStorage.hpp"
 #include "le/spectrumworx/presets.hpp"
@@ -1766,6 +1767,13 @@ juce::String SpectrumWorxEditor::moduleParameterMenuName(Module const &module,
            parameterName;
 }
 
+juce::String
+SpectrumWorxEditor::moduleParameterAccessibleName(Module const &module,
+                                                  juce::String const &parameterName) const
+{
+    return parameterName + " Module " + juce::String(moduleChain().getIndexForModule(module) + 1);
+}
+
 void SpectrumWorxEditor::showLFOFor(ModuleControlBase &control, double const minimum,
                                     double const maximum, double const interval)
 {
@@ -3222,15 +3230,11 @@ juce::String periodMillisecondsString(SpectrumWorxEditor::LFODisplay const &pare
     bool const skipRatio(skipPeriodRatio(parent.period()));
     unsigned char const precision(!skipRatio * 2);
 
-    // the number is written into the buffer *less the suffix*, so the strcpy at
-    // the returned offset cannot reach the end however wide the number is
-    constexpr char suffix[]{" ms"};
     std::array<char, 32> buffer;
-    auto const charactersWritten(Utility::lexical_cast(
-        periodScale, precision, std::span(buffer).first(buffer.size() - sizeof(suffix))));
-    std::strcpy(&buffer[charactersWritten], suffix);
+    Utility::lexical_cast(periodScale, precision, buffer);
+    auto const *const pUnit(LE::Parameters::scaleTimeText(buffer, LE::Parameters::millisecondUnit));
 
-    return juce::String(&buffer[0]);
+    return juce::String(&buffer[0]) + pUnit;
 }
 
 /// \note Through the transformer the host prints with rather than beside it:
@@ -3755,6 +3759,12 @@ juce::String syncTypesString(std::uint8_t const mask)
     return reading;
 }
 
+juce::String lfoAccessibleName(SpectrumWorxEditor::LFODisplay const &parent,
+                               std::uint8_t const index)
+{
+    return parent.control().spokenName(juce::String("LFO ") + lfoParameterName(index));
+}
+
 /// \brief What the menu heads itself with: the modulated parameter -- module and
 /// all, \see issue #203 -- then which of the LFO's own this widget carries.
 juce::String lfoParameterMenuName(SpectrumWorxEditor::LFODisplay const &parent,
@@ -3916,6 +3926,11 @@ juce::String SpectrumWorxEditor::LFODisplay::ParameterSlider::parameterName() co
     return lfoParameterMenuName(parent(), lfoParameterIndex());
 }
 
+juce::String SpectrumWorxEditor::LFODisplay::ParameterSlider::accessibleName() const
+{
+    return lfoAccessibleName(parent(), lfoParameterIndex());
+}
+
 juce::String SpectrumWorxEditor::LFODisplay::ParameterSlider::parameterValueText() const
 {
     using LE::Parameters::IndexOf;
@@ -4057,7 +4072,7 @@ void SpectrumWorxEditor::LFODisplay::RangeSlider::chooseKeyboardThumb(Thumb cons
     thumb_ = thumb;
     repaint();
     juce::AccessibilityHandler::postAnnouncement(
-        parameterName() + ", " + parameterValueText(),
+        accessibleName() + ", " + parameterValueText(),
         juce::AccessibilityHandler::AnnouncementPriority::medium);
 }
 
@@ -4133,9 +4148,27 @@ SpectrumWorxEditor::LFODisplay::SyncButton::SyncButton(LFODisplay &parent, unsig
                                                        char const *const text,
                                                        char const *const title)
     : TextButton(parent, x, 8, text),
-      ParameterButtonMenu(parent, LE::Parameters::IndexOf<LFO::Parameters, LFO::SyncTypes>::value)
+      ParameterButtonMenu(parent, LE::Parameters::IndexOf<LFO::Parameters, LFO::SyncTypes>::value),
+      parent_(parent)
 {
     setTitle(title);
+}
+
+juce::String SpectrumWorxEditor::LFODisplay::SyncButton::accessibleName() const
+{
+    return parent_.control().spokenName(getTitle());
+}
+
+std::unique_ptr<juce::AccessibilityHandler>
+SpectrumWorxEditor::LFODisplay::SyncButton::createAccessibilityHandler()
+{
+    Accessibility::ButtonAccess access;
+    access.role = juce::AccessibilityRole::toggleButton;
+    access.title = [this] { return accessibleName(); };
+    access.isOn = [this] { return getToggleState(); };
+    access.press = [this] { triggerClick(); };
+    access.showMenu = [this] { showParameterMenuFromKeyboard(true); };
+    return Accessibility::makeButtonHandler(*this, std::move(access));
 }
 
 void SpectrumWorxEditor::LFODisplay::SyncButton::mouseDown(juce::MouseEvent const &event)
@@ -4158,6 +4191,11 @@ bool SpectrumWorxEditor::LFODisplay::SyncButton::keyPressed(juce::KeyPress const
 juce::String SpectrumWorxEditor::LFODisplay::ParameterButtonMenu::parameterName() const
 {
     return lfoParameterMenuName(parent_, lfoParameterIndex_);
+}
+
+juce::String SpectrumWorxEditor::LFODisplay::ParameterButtonMenu::accessibleName() const
+{
+    return lfoAccessibleName(parent_, lfoParameterIndex_);
 }
 
 /// \note Never asked for -- `parameterAcceptsText()` is false and the type-in

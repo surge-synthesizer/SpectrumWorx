@@ -233,7 +233,7 @@ class ModuleLEDTextButton : public LEDTextButton, public ModuleControl<ModuleLED
 
   private: // CapsuleButton
     bool showsOn() const override { return on_; }
-    juce::String accessibleTitle() const override { return control().parameterMenuName(); }
+    juce::String accessibleTitle() const override { return accessibleName(); }
     void toggleFromKeyboard() override;
     void openMenuFromKeyboard() override { showParameterMenuFromKeyboard(true); }
 
@@ -395,7 +395,7 @@ class DiscreteParameter : public ComboBox, public ModuleControl<DiscreteParamete
     bool showsAsSelected() const override { return control().isActive(); }
     bool showsAsHovered() const override { return control().isHovered(); }
 
-    juce::String accessibleTitle() const override { return control().parameterMenuName(); }
+    juce::String accessibleTitle() const override { return accessibleName(); }
     void openMenuFromKeyboard() override { showParameterMenuFromKeyboard(true); }
     bool acceptsKeyboardEdits() const override { return !isLFOEnabled(); }
 
@@ -610,12 +610,13 @@ class ModuleUI final : public WidgetBase<>, private juce::Button::Listener
         void mouseDown(juce::MouseEvent const &) override;
 
       private: // CapsuleButton
-        juce::String accessibleTitle() const override { return parameterName(); }
+        juce::String accessibleTitle() const override { return accessibleName(); }
         void openMenuFromKeyboard() override { showParameterMenuFromKeyboard(true); }
 
       private: // ParameterMenu
         juce::Component &menuOwner() override { return *this; }
 
+        juce::String accessibleName() const override;
         juce::String parameterName() const override;
         juce::String parameterValueText() const override;
         ParameterID parameterID() const override;

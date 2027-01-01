@@ -262,10 +262,21 @@ void SharedModuleControls::FrequencyRange::focusGained(juce::Component::FocusCha
     reportActiveControl();
 }
 
+namespace
+{
+constexpr char frequencyRangeName[]{"Frequency Range"};
+}
+
+juce::String SharedModuleControls::FrequencyRange::accessibleName() const
+{
+    return editor().moduleParameterAccessibleName(
+        module(), (selectedThumb_ == Constants::noThumb) ? frequencyRangeName : name());
+}
+
 juce::String SharedModuleControls::FrequencyRange::parameterName() const
 {
     if (selectedThumb_ == Constants::noThumb)
-        return editor().moduleParameterMenuName(module(), "Frequency Range");
+        return editor().moduleParameterMenuName(module(), frequencyRangeName);
     return parameterMenuName();
 }
 
@@ -293,7 +304,7 @@ void SharedModuleControls::FrequencyRange::chooseKeyboardThumb(Thumb const thumb
     reportActiveControl();
     repaint();
     juce::AccessibilityHandler::postAnnouncement(
-        parameterName() + ", " + parameterValueText(),
+        accessibleName() + ", " + parameterValueText(),
         juce::AccessibilityHandler::AnnouncementPriority::medium);
 }
 

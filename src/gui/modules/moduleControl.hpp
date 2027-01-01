@@ -70,6 +70,9 @@ template <class ImplWidget> class ModuleControl : public ParameterMenu
   private:
     using Impl = ModuleControlImpl<ImplWidget>;
 
+  public: // ParameterMenu
+    juce::String accessibleName() const override { return control().spokenName(control().name()); }
+
   private: // ParameterMenu
     ////////////////////////////////////////////////////////////////////////////
     /// \note Every one of these forwards to the control, which is where the
@@ -311,6 +314,8 @@ class ModuleControlBase
     /// \brief The section header: which module strip this parameter is on, then
     /// what it is called. \see issue #203.
     juce::String parameterMenuName() const;
+    /// \p parameterName, then which module this control is on
+    juce::String spokenName(juce::String const &parameterName) const;
 
     /// \return false for text no value of this parameter displays as, which
     /// leaves the parameter where it was.
