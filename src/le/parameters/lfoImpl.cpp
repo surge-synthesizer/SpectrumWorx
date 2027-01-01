@@ -28,7 +28,7 @@
 #include "le/math/math.hpp"
 #include "le/parameters/conversion.hpp"
 #include "le/parameters/parametersUtilities.hpp"
-#include "le/parameters/parametersUtilities.hpp"
+#include "le/parameters/timeText.hpp"
 #include "le/utility/countof.hpp"
 #include "le/utility/parentFromMember.hpp"
 
@@ -749,21 +749,19 @@ std::size_t LFOImpl::printPeriodScale(value_type const periodScale, std::uint8_t
     if (syncTypes != Free)
         return printSyncedPeriodScale(periodScale, syncTypes, timing, buffer);
 
-    constexpr char suffix[]{" ms"};
-    LE_ASSERT(buffer.size() > sizeof(suffix));
+    LE_ASSERT(buffer.size() > sizeof(millisecondUnit));
 
     /// \note The number is written into the buffer *less the suffix*, so that
     /// appending it cannot reach the end however wide the number turns out to
-    /// be. Same shape as the panel's own millisecond line.
-    /// \note One decimal place and it keeps the zero, which is what every other
-    /// float in this plugin prints as: a reading that drops its point on a round
-    /// number jumps a character wide under the user's hand. \see printLinear()
-    /// and issue #94.
-    auto const written(Utility::lexical_cast(periodScaleToMilliseconds(periodScale), 1,
-                                             buffer.first(buffer.size() - sizeof(suffix)),
-                                             Utility::TrailingZeros::keep));
-    std::strcpy(&buffer[written], suffix);
-    return written + sizeof(suffix) - 1;
+    /// be. Same shape as the panel's own line.
+    /// \note The zeros are kept, which is what every other float in this plugin
+    /// prints as: a reading that drops its point on a round number jumps a
+    /// character wide under the user's hand. \see printLinear() and issue #94.
+    auto const number(buffer.first(buffer.size() - sizeof(millisecondUnit)));
+    Utility::lexical_cast(periodScaleToMilliseconds(periodScale), 1, number,
+                          Utility::TrailingZeros::keep);
+    std::strcat(buffer.data(), scaleTimeText(number, millisecondUnit));
+    return std::strlen(buffer.data());
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -879,11 +877,11 @@ std::optional<LFOImpl::SnappedPeriod> LFOImpl::parsePeriodScale(char const *cons
 
     if (syncTypes == Free)
     {
-        char *end{nullptr};
-        auto const milliseconds(std::strtof(text, &end));
-        if ((end == text) || !std::isfinite(milliseconds))
+        auto const milliseconds(parseMilliseconds(text));
+        if (!milliseconds || !std::isfinite(*milliseconds))
             return {};
-        return SnappedPeriod(clampFreePeriod(milliseconds / referenceBarDuration / 1000), Free);
+        return SnappedPeriod(
+            clampFreePeriod(static_cast<float>(*milliseconds) / referenceBarDuration / 1000), Free);
     }
 
     auto const split(splitNote(text));

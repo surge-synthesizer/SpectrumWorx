@@ -35,6 +35,7 @@
 // \see doc/tech/streaming_format.md
 #include "gui/editor/presetLoading.hpp"
 #include "io/jucePath.hpp"
+#include "le/parameters/timeText.hpp"
 #include "le/spectrumworx/factoryPresets.hpp"
 #include "le/spectrumworx/presetStorage.hpp"
 #include "le/spectrumworx/presetStorage.hpp" // maximumPresetSize
@@ -865,7 +866,8 @@ bool SpectrumWorxCLAP::paramsValueToText(clap_id const id, double const value, c
     std::array<char, 32> unit{};
     getParameterLabel(parameterID, {unit.data(), unit.size()}, &programMain_);
 
-    std::snprintf(display, size, "%s%s", text.data(), unit.data());
+    std::snprintf(display, size, "%s%s", text.data(),
+                  LE::Parameters::scaleTimeText(text, unit.data()));
     return true;
 }
 

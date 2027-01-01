@@ -155,7 +155,7 @@ void TriggerButton::setValue(param_type const newValue)
 std::unique_ptr<juce::AccessibilityHandler> TriggerButton::createAccessibilityHandler()
 {
     Accessibility::ButtonAccess access;
-    access.title = [this] { return control().parameterMenuName(); };
+    access.title = [this] { return accessibleName(); };
     access.press = [this] { fireFromKeyboard(); };
     access.showMenu = [this] { showParameterMenuFromKeyboard(true); };
     return Accessibility::makeButtonHandler(*this, std::move(access));
@@ -1051,6 +1051,12 @@ void ModuleUI::BypassButton::mouseDown(juce::MouseEvent const &event)
     if (event.mods.isPopupMenu())
         return showParameterMenu(event, true);
     CapsuleButton::mouseDown(event);
+}
+
+juce::String ModuleUI::BypassButton::accessibleName() const
+{
+    return parent_.editor().moduleParameterAccessibleName(
+        parent_.module(), parent_.module().parameterInfo(bypassIndex).name);
 }
 
 juce::String ModuleUI::BypassButton::parameterName() const

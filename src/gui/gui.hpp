@@ -1091,7 +1091,8 @@ class ParameterMenu
     /// hands the keyboard back once the menu is done with it
     void parameterMenuClosed(int result);
 
-    juce::String accessibleName() const { return parameterName(); }
+    /// what a screen reader says, the part that tells controls apart coming first
+    virtual juce::String accessibleName() const { return parameterName(); }
     juce::String accessibleValue() const { return parameterValueText(); }
 
     /// \return false for text it cannot hold, or a parameter that takes no text

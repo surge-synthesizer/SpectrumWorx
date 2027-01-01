@@ -109,7 +109,7 @@ juce::String openMenuName()
 } // anonymous namespace
 //------------------------------------------------------------------------------
 
-TEST_CASE("A module knob names its module and reads its value", "[gui][accessibility]")
+TEST_CASE("A module knob names itself then its module, and reads its value", "[gui][accessibility]")
 {
     SWTest::HostSideJuce const juceIsUp;
     SWTest::Instance instance;
@@ -125,7 +125,7 @@ TEST_CASE("A module knob names its module and reads its value", "[gui][accessibi
     auto const pHandler(pControl->widget().createAccessibilityHandler());
     REQUIRE(pHandler != nullptr);
     CHECK(pHandler->getRole() == juce::AccessibilityRole::slider);
-    CHECK(pHandler->getTitle() == "Module 2 - " + juce::String(pControl->name()));
+    CHECK(pHandler->getTitle() == juce::String(pControl->name()) + " Module 2");
 
     auto *const pValue(pHandler->getValueInterface());
     REQUIRE(pValue != nullptr);
@@ -135,6 +135,59 @@ TEST_CASE("A module knob names its module and reads its value", "[gui][accessibi
     auto const pStrip(second.createAccessibilityHandler());
     CHECK(pStrip->getRole() == juce::AccessibilityRole::group);
     CHECK(pStrip->getTitle() == "Module 2: " + second.getName());
+}
+
+TEST_CASE("A control's spoken name ends with its module", "[gui][accessibility]")
+{
+    SWTest::HostSideJuce const juceIsUp;
+    SWTest::Instance instance;
+    instance.openEditor();
+    auto &editor(instance.editor());
+
+    stripWith(editor, "Freeze", 0);
+    auto &second(stripWith(editor, "Freeze", 1));
+    auto *const pControl(firstControlOfType<GUI::ModuleKnob>(second));
+    REQUIRE(pControl != nullptr);
+    second.activate();
+    pControl->select();
+    editor.moduleControlActivated(*pControl, 0.0, 1.0, 0.0);
+    REQUIRE(editor.lfoDisplay() != nullptr);
+
+    // everything in the strip, the shared controls and the LFO
+    std::vector<juce::Component *> groups{&second, editor.lfoDisplay()};
+    auto *const pShared(firstDescendantOfType<GUI::SharedModuleControls>(editor));
+    REQUIRE(pShared != nullptr);
+    groups.push_back(pShared);
+
+    juce::StringArray spoken;
+    for (auto *const pGroup : groups)
+    {
+        CHECK(pGroup->createAccessibilityHandler()->getTitle().contains("Module 2"));
+        for (auto *const pChild : pGroup->getChildren())
+            if (dynamic_cast<GUI::ParameterMenu *>(pChild) != nullptr)
+                spoken.add(pChild->createAccessibilityHandler()->getTitle());
+    }
+
+    INFO(spoken.joinIntoString(", "));
+    for (auto const &name : spoken)
+    {
+        CHECK(name.endsWith(" Module 2"));
+        CHECK_FALSE(name.startsWith("Module"));
+        CHECK_FALSE(name.contains(" - "));
+    }
+    for (char const *const name :
+         {"Bypass", "Gain", "Wet", "Frequency Range", "LFO Enable", "LFO Period", "LFO Phase",
+          "LFO Wave", "LFO Range Min", "LFO sync to notes"})
+    {
+        INFO(name);
+        CHECK(spoken.contains(juce::String(name) + " Module 2"));
+    }
+    CHECK(spoken.contains(juce::String(pControl->name()) + " Module 2"));
+
+    // while the menus keep the whole of it
+    CHECK(pControl->parameterMenuName() == "Module 2 - " + juce::String(pControl->name()));
+    CHECK(editor.lfoDisplay()->phase().parameterName() ==
+          pControl->parameterMenuName() + " - LFO Phase");
 }
 
 TEST_CASE("The arrow keys edit a module knob and the host hears it", "[gui][accessibility]")

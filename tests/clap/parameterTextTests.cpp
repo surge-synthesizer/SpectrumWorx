@@ -336,6 +336,50 @@ TEST_CASE("A typed value out of range is refused, not clamped", "[clap][text]")
     }
 }
 
+TEST_CASE("A time of a second or more reads in seconds", "[clap][text]")
+{
+    Entry const entry;
+    ActivePlugin plugin(48000, 512);
+    auto const &params(parameters(*plugin));
+
+    std::uint8_t effect(0);
+    while ((effect < Effects::Constants::numberOfEffects) &&
+           (std::string(Effects::effectName(effect)) != "Reverser"))
+        ++effect;
+    REQUIRE(effect < Effects::Constants::numberOfEffects);
+    write(plugin, parameterID(moduleChainType, 0), effect);
+
+    // the knob, and its LFO's range, which reads in the same units
+    std::uint32_t checked{0};
+    for (auto const &info : slotParameters(*plugin, params, 0))
+    {
+        std::string const name(info.name);
+        if (!name.ends_with("Chunk Size") && !name.ends_with("Chunk Size - LFO Range Max"))
+            continue;
+        ++checked;
+        INFO("'" << name << "'");
+
+        struct Row
+        {
+            char const *typed;
+            char const *shown;
+        };
+        for (auto const &row :
+             {Row{"999 ms", "999 ms"}, Row{"1000 ms", "1.000 s"}, Row{"1234", "1.234 s"},
+              Row{"1.234 s", "1.234 s"}, Row{"0.5 s", "500 ms"}, Row{"5 s", "5.000 s"}})
+        {
+            INFO("typed '" << row.typed << "'");
+            double value{-1};
+            REQUIRE(params.text_to_value(&*plugin, info.id, row.typed, &value));
+            CHECK(displayOf(*plugin, params, info.id, value) == row.shown);
+        }
+
+        double value{-1};
+        CHECK_FALSE(params.text_to_value(&*plugin, info.id, "6 s", &value));
+    }
+    CHECK(checked == 2);
+}
+
 TEST_CASE("A slot selector reads back the effect a user names", "[clap][text]")
 {
     Entry const entry;

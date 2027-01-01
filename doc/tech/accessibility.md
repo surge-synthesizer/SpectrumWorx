@@ -12,7 +12,7 @@ name nor its reading. Every widget that stands for a parameter is already a
 
 | | Title | Value |
 |---|---|---|
-| module knob, shared gain and wet | `Module 2 - Gain` | the parameter's own text |
+| module knob, shared gain and wet | `Gain Module 2` | the parameter's own text |
 | editor knob | the host's name for it | as printed on the knob |
 | LED, bypass, LFO switch | `ParameterMenu::accessibleName()` | checked / unchecked |
 | trigger | the same | none: a press |
@@ -20,6 +20,18 @@ name nor its reading. Every widget that stands for a parameter is already a
 | LFO sliders, frequency range | the same, following the thumb | the parameter's own text |
 | module strip | `Module 2: Freeze`, a group | the effect's description |
 | header lines, engine information | the painted text, as labels | |
+
+A spoken name ends with the module, `Wet Module 2` or `LFO Phase Module 2`, so what
+tells two controls apart comes first. The groups around them are named too (`Module
+2: Freeze`, `Selected Module 2: Freeze`, `LFO for Module 2 - Start Frequency`), but
+VoiceOver does not say a group on the way in with the tab key, so no control relies
+on it. `accessibleName()` is the spoken name and `parameterName()` the menu's
+(`Module 2 - Wet`), which heads the parameter menu and names its type-in field. A
+host's parameter names are neither of these.
+
+A time of 1000 ms or more reads in seconds, to three places. `timeText.hpp` does
+it for the knobs, the LFO and the host alike, and reads either unit back; a bare
+number is milliseconds.
 
 A slider's value interface is the **proportion of its travel**, not the value,
 so a screen reader's increment is an even step on a skewed range. The text it

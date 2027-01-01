@@ -362,7 +362,7 @@ since 2011 (issue #158):
 | parameter | reads as | example |
 |---|---|---|
 | `LFO.T`, synced | the note value the period is snapped to, labelled with its grid | `1/4 bars`, `1/8T bars`, `2/1 bars` |
-| `LFO.T`, free | milliseconds against the **reference** bar, so a tempo change does not move it | `2000.0 ms` |
+| `LFO.T`, free | a time against the **reference** bar, so a tempo change does not move it; seconds from 1000 ms up | `250.0 ms`, `2.000 s` |
 | `LFO.ph` | a percentage of a period, ±50 | `-12.5 %` |
 
 `LFOImpl::print{,Synced}PeriodScale()` and `LFOImpl::parsePeriodScale()` are the

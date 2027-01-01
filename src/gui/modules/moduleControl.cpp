@@ -18,6 +18,7 @@
 #include "le/parameters/lfo.hpp"
 #include "le/parameters/parser.hpp"
 #include "le/parameters/printer.hpp"
+#include "le/parameters/timeText.hpp"
 
 #include "core/modules/moduleDSPAndGUI.hpp"
 
@@ -157,6 +158,11 @@ ParameterID ModuleControlBase::parameterMenuID() const { return editor().moduleC
 juce::String ModuleControlBase::parameterMenuName() const
 {
     return editor().moduleParameterMenuName(module(), name());
+}
+
+juce::String ModuleControlBase::spokenName(juce::String const &parameterName) const
+{
+    return editor().moduleParameterAccessibleName(module(), parameterName);
 }
 
 /// \note `setValue()` rather than a notifying form, and `publishValue()` rather
@@ -385,8 +391,11 @@ juce::String ModuleControlBase::getValueString(float const *LE_RESTRICT const pV
     std::uint8_t const parameterIndex(moduleParameterIndex() + 1 /*Bypass*/);
     char const *const pValueString(module().getParameterValueString(parameterIndex, printer));
     char const *const pUnit(Automation::getParameterUnit(parameterIndex, &module()));
+    // only text the printer wrote is a time, and that is in the buffer
+    char const *const pShownUnit(
+        (pValueString == buffer.data()) ? LE::Parameters::scaleTimeText(buffer, pUnit) : pUnit);
     juce::String result(pValueString);
-    result.appendCharPointer(juce::CharPointer_ASCII(pUnit));
+    result.appendCharPointer(juce::CharPointer_ASCII(pShownUnit));
     return result;
 }
 
