@@ -1081,6 +1081,16 @@ class ParameterMenu
     /// the same menu, over the middle of the widget
     void showParameterMenuFromKeyboard(bool skipSetToDefault = false);
 
+    /// what a menu answers with, 0 being dismissed and the rest having actions
+    enum MenuItem : int
+    {
+        typeinItem = 1,
+        editLFOItem
+    };
+
+    /// hands the keyboard back once the menu is done with it
+    void parameterMenuClosed(int result);
+
     juce::String accessibleName() const { return parameterName(); }
     juce::String accessibleValue() const { return parameterValueText(); }
 
@@ -1208,10 +1218,10 @@ class HorizontalSlider : public juce::Slider, public SliderWithHoveredThumb
     void mouseMove(juce::MouseEvent const &) override;
     void mouseExit(juce::MouseEvent const &) override;
 
-  private:
     /// the thumb a press at \p x would take, as juce::Slider chooses it
     int thumbNearest(float x) const;
 
+  private:
     FineDrag fine_;
     int hoveredThumb_{-1};
 }; // class HorizontalSlider

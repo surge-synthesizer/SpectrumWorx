@@ -39,6 +39,8 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <catch2/catch_test_macros.hpp>
+
+#include <cmath>
 //------------------------------------------------------------------------------
 namespace
 {
@@ -298,6 +300,208 @@ TEST_CASE("The keyboard starts on the editor's first control", "[gui][accessibil
     CHECK(order.back()->hasKeyboardFocus(false));
 
     instance.closeEditor();
+}
+
+TEST_CASE("The keyboard reaches any module's mix and LFO, and comes back",
+          "[gui][modules][lfo][accessibility][focus]")
+{
+    SWTest::HostSideJuce const juceIsUp;
+
+    if (!SWTest::aWindowCanBeMade())
+        SKIP(SWTest::noWindow);
+
+    SWTest::Instance instance;
+    DesktopEditor const window(instance);
+    if (!window.tookTheKeyboard())
+        SKIP(keyboardRefused);
+
+    auto &editor(window.editor());
+    auto const freeze(static_cast<std::uint8_t>(SWTest::effectByStreamingName("Freeze")));
+    editor.addUserAddedModule(freeze);
+    editor.addUserAddedModule(freeze);
+    editor.resyncModuleRack();
+    auto *const pFirst(editor.regionInSlot(0));
+    auto *const pSecond(editor.regionInSlot(1));
+    REQUIRE(pFirst != nullptr);
+    REQUIRE(pSecond != nullptr);
+
+    // through the window, so that a key nothing wants travels as it really does
+    auto const press([&editor](int const code, int const modifiers = 0) {
+        editor.getPeer()->handleKeyPress(juce::KeyPress(code, modifiers, 0));
+    });
+    auto const pressEditLFO([&] { press('L', juce::ModifierKeys::commandModifier); });
+
+    auto *const pKnob(firstKnob(*pFirst));
+    REQUIRE(pKnob != nullptr);
+    auto &knob(pKnob->widget());
+
+    pSecond->grabKeyboardFocus();
+    REQUIRE(editor.selectedModule() == pSecond);
+    auto *const pShared(sharedControlsUnder(editor));
+    REQUIRE(pShared != nullptr);
+    auto &gain(sharedGain(*pShared));
+
+    auto const onLFOOf([&editor](GUI::ModuleControlBase const &control) {
+        auto const *const pDisplay(editor.lfoDisplay());
+        return pDisplay && pDisplay->isFor(control) && (editor.activeControl() == &control) &&
+               pDisplay->hasKeyboardFocus(true);
+    });
+
+    SECTION("return on a module goes to its gain, and escape back")
+    {
+        pFirst->grabKeyboardFocus();
+        press(juce::KeyPress::returnKey);
+        CHECK(gain.hasKeyboardFocus(false));
+        CHECK(editor.selectedModule() == pFirst);
+
+        press(juce::KeyPress::escapeKey);
+        CHECK(pFirst->hasKeyboardFocus(false));
+    }
+    SECTION("return on a knob stays there")
+    {
+        knob.grabKeyboardFocus();
+        press(juce::KeyPress::returnKey);
+        CHECK(knob.hasKeyboardFocus(false));
+    }
+    SECTION("command-L goes to a knob's LFO, and escape back")
+    {
+        knob.grabKeyboardFocus();
+        pressEditLFO();
+        CHECK(onLFOOf(*pKnob));
+        CHECK(editor.selectedModule() == pFirst);
+
+        press(juce::KeyPress::escapeKey);
+        CHECK(knob.hasKeyboardFocus(false));
+        // nothing above a strip's own knob: escape is the host's
+        press(juce::KeyPress::escapeKey);
+        CHECK(knob.hasKeyboardFocus(false));
+    }
+    SECTION("command-L goes back as well, from anywhere in the LFO")
+    {
+        knob.grabKeyboardFocus();
+        pressEditLFO();
+        pressEditLFO();
+        CHECK(knob.hasKeyboardFocus(false));
+
+        pressEditLFO();
+        press(juce::KeyPress::tabKey);
+        REQUIRE(onLFOOf(*pKnob));
+        REQUIRE_FALSE(editor.lfoDisplay()->enableSwitch().hasKeyboardFocus(false));
+        pressEditLFO();
+        CHECK(knob.hasKeyboardFocus(false));
+    }
+    SECTION("command-L goes to the gain's LFO, and escape back out to the module")
+    {
+        gain.grabKeyboardFocus();
+        pressEditLFO();
+        CHECK(onLFOOf(GUI::ModuleControlBase::controlForWidget(gain)));
+        press(juce::KeyPress::escapeKey);
+        CHECK(gain.hasKeyboardFocus(false));
+        press(juce::KeyPress::escapeKey);
+        CHECK(pSecond->hasKeyboardFocus(false));
+    }
+    SECTION("command-L on the module itself does nothing")
+    {
+        pressEditLFO();
+        CHECK(pSecond->hasKeyboardFocus(false));
+    }
+    SECTION("the menu's Edit LFO leaves the keyboard on the LFO")
+    {
+        auto *const pMenu(dynamic_cast<GUI::ParameterMenu *>(&knob));
+        REQUIRE(pMenu != nullptr);
+        pMenu->parameterMenuClosed(GUI::ParameterMenu::editLFOItem);
+        CHECK(onLFOOf(*pKnob));
+        CHECK(editor.selectedModule() == pFirst);
+
+        // dismissed, it goes back to the knob
+        pMenu->parameterMenuClosed(0);
+        CHECK(knob.hasKeyboardFocus(false));
+    }
+    SECTION("the mouse resting on another control does not decide whose LFO it is")
+    {
+        GUI::preferences().setPreviewLFOOnHover(true);
+        auto *const pOther(firstKnob(*pSecond));
+        REQUIRE(pOther != nullptr);
+        auto &other(pOther->widget());
+
+        knob.grabKeyboardFocus();
+        other.mouseEnter(eventOver(other, {}, false));
+        REQUIRE(editor.displayedControl() == pOther);
+
+        SECTION("by command-L") { pressEditLFO(); }
+        SECTION("by the tab key") { editor.lfoDisplay()->enableSwitch().grabKeyboardFocus(); }
+        CHECK(onLFOOf(*pKnob));
+
+        // and moving it once there changes nothing
+        other.mouseExit(eventOver(other, {}, false));
+        other.mouseEnter(eventOver(other, {}, false));
+        CHECK(onLFOOf(*pKnob));
+        other.mouseExit(eventOver(other, {}, false));
+        CHECK(onLFOOf(*pKnob));
+    }
+}
+
+TEST_CASE("The arrow keys reach both ends of the LFO range, even where they meet",
+          "[gui][lfo][accessibility][focus]")
+{
+    SWTest::HostSideJuce const juceIsUp;
+
+    if (!SWTest::aWindowCanBeMade())
+        SKIP(SWTest::noWindow);
+
+    SWTest::Instance instance;
+    DesktopEditor const window(instance);
+    if (!window.tookTheKeyboard())
+        SKIP(keyboardRefused);
+
+    auto &editor(window.editor());
+    auto *const pKnob(firstKnob(stripFor(editor, "Freeze")));
+    REQUIRE(pKnob != nullptr);
+    pKnob->widget().grabKeyboardFocus();
+    REQUIRE(editor.lfoDisplay() != nullptr);
+
+    auto &range(editor.lfoDisplay()->range());
+    auto const press([&editor](int const code, int const times = 1) {
+        for (int count(0); count < times; ++count)
+            editor.getPeer()->handleKeyPress(juce::KeyPress(code));
+    });
+    // the values come back through the LFO's own floats
+    auto const same([](double const a, double const b) { return std::abs(a - b) < 0.01; });
+    CHECK(range.chosenThumb() == -1);
+    range.grabKeyboardFocus();
+    CHECK(range.chosenThumb() == 1);
+
+    press(juce::KeyPress::upKey, 4);
+    auto const low(range.getMinValue());
+    CHECK(low > range.getMinimum());
+    CHECK(same(range.getMaxValue(), range.getMaximum()));
+
+    SECTION("the top brought down to the bottom stops there, and goes back up")
+    {
+        press(juce::KeyPress::rightKey);
+        CHECK(range.chosenThumb() == 2);
+        press(juce::KeyPress::downKey, 60);
+        CHECK(same(range.getMinValue(), low));
+        CHECK(same(range.getMaxValue(), low));
+
+        press(juce::KeyPress::upKey, 4);
+        CHECK(same(range.getMinValue(), low));
+        CHECK(range.getMaxValue() > low + 1);
+    }
+    SECTION("the bottom brought up to the top leaves the top within reach")
+    {
+        press(juce::KeyPress::rightKey);
+        press(juce::KeyPress::downKey, 4);
+        auto const high(range.getMaxValue());
+        press(juce::KeyPress::leftKey);
+        press(juce::KeyPress::upKey, 60);
+        REQUIRE(same(range.getMinValue(), high));
+
+        press(juce::KeyPress::rightKey);
+        press(juce::KeyPress::upKey, 2);
+        CHECK(same(range.getMinValue(), high));
+        CHECK(range.getMaxValue() > high + 1);
+    }
 }
 
 TEST_CASE("Dragging a knob the LFO owns moves nothing and deselects nothing", "[gui][modules][lfo]")

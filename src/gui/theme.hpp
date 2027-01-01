@@ -74,6 +74,9 @@ class SliderWithHoveredThumb
     /// the same encoding as SliderWithSelectedThumb::selectedThumb()
     virtual int hoveredThumb() const = 0;
 
+    /// the thumb the arrow keys move, where there are two to choose from
+    virtual int chosenThumb() const { return -1; }
+
   protected:
     ~SliderWithHoveredThumb() = default;
 }; // class SliderWithHoveredThumb

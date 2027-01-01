@@ -318,7 +318,7 @@ class ModuleControlBase
 
     void setValueToDefault();
 
-    /// The LFO switch, which is every module control's and not only a knob's.
+    /// The LFO's switch and the way to it, on every module control.
     void addLFOMenuEntry(juce::PopupMenu &);
     ///@}
 

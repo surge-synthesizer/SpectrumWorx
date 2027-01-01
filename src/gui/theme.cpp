@@ -324,10 +324,12 @@ void Theme::drawLinearSliderThumb(juce::Graphics &graphics, int const /*x*/, int
     auto const halo(pParameterThumbs ? pParameterThumbs->selectedThumbHalo() : 0.0f);
     auto const *const pHoverThumbs(dynamic_cast<SliderWithHoveredThumb const *>(&slider));
     auto const hoveredThumb(pHoverThumbs ? pHoverThumbs->hoveredThumb() : -1);
+    auto const chosenThumb(pHoverThumbs ? pHoverThumbs->chosenThumb() : -1);
 
     auto const bead([&](float const position, int const thumb) {
         bool const marked(thumb == markedThumb);
         auto const glow(pParameterThumbs          ? (marked ? halo : 0.0f)
+                        : (thumb == chosenThumb)  ? 1.0f
                         : (thumb == hoveredThumb) ? hoverStrength
                                                   : 0.0f);
         paintSliderThumb(graphics, position, y, height, pParameterThumbs || marked, glow);

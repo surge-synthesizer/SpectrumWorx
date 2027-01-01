@@ -621,7 +621,39 @@ bool SpectrumWorxEditor::keyPressed(juce::KeyPress const &key)
         showNavigationMenu();
         return true;
     }
-    return false;
+    if (key.getModifiers().isCommandDown() && ((code == 'L') || (code == 'l')))
+    {
+        // the same key there and back
+        if (lfoDisplay_ && lfoDisplay_->hasFocus())
+            return focusOneLevelUp();
+        auto *const pControl(dynamic_cast<ModuleControlBase *>(getCurrentlyFocusedComponent()));
+        if (pControl)
+            editLFO(*pControl);
+        return pControl != nullptr;
+    }
+    return (code == juce::KeyPress::escapeKey) && focusOneLevelUp();
+}
+
+void SpectrumWorxEditor::editLFO(ModuleControlBase &control)
+{
+    endLFOPreview();
+    control.moduleUI().activate();
+    control.select();
+    LE_ASSERT(lfoDisplay_ && lfoDisplay_->isFor(control));
+    lfoDisplay_->enableSwitch().grabKeyboardFocus();
+}
+
+bool SpectrumWorxEditor::focusOneLevelUp()
+{
+    juce::Component *pTarget(nullptr);
+    if (lfoDisplay_ && lfoDisplay_->hasFocus())
+        pTarget = pActiveControl_ ? &pActiveControl_->widget() : nullptr;
+    else if (sharedModuleControlsActiveAndFocused())
+        pTarget = selectedModule();
+
+    if (pTarget)
+        pTarget->grabKeyboardFocus();
+    return pTarget != nullptr;
 }
 
 void SpectrumWorxEditor::setFocusDebuggerEnabled(bool const enabled)
@@ -1830,7 +1862,9 @@ void SpectrumWorxEditor::moduleControlHovered(ModuleControlBase &control, double
     /// \note Not for the selected control, which the strip is already showing --
     /// and "previewing the selection" would then have to be undone on the way
     /// out, which is exactly the state endLFOPreview() exists not to have.
-    if (preferences().previewLFOOnHover() && (&control != pActiveControl_))
+    // nor while the keyboard is editing the one on show
+    bool const editingLFO(lfoDisplay_ && lfoDisplay_->hasFocus());
+    if (preferences().previewLFOOnHover() && (&control != pActiveControl_) && !editingLFO)
     {
         pPreviewControl_ = &control;
         showLFOFor(control, minimum, maximum, interval);
@@ -3105,6 +3139,13 @@ SpectrumWorxEditor::LFODisplay::LFODisplay()
 
 SpectrumWorxEditor::LFODisplay::~LFODisplay() { editor().setDefaultFocusHandling(); }
 
+// the tab key may arrive while the mouse rests on another control
+void SpectrumWorxEditor::LFODisplay::focusOfChildComponentChanged(juce::Component::FocusChangeType)
+{
+    if (hasFocus() && editor().activeControl())
+        editor().endLFOPreview();
+}
+
 std::unique_ptr<juce::AccessibilityHandler>
 SpectrumWorxEditor::LFODisplay::createAccessibilityHandler()
 {
@@ -3984,29 +4025,37 @@ SpectrumWorxEditor::LFODisplay::RangeSlider::RangeSlider(LFODisplay &parent)
 
 /// \note Whichever thumb the press was nearest, which answers all three cases
 /// the issue names: outside the band, the nearest thumb is the one on that side.
+void SpectrumWorxEditor::LFODisplay::RangeSlider::notePressAt(float const position)
+{
+    thumb_ = (thumbNearest(position) == 2) ? Thumb::upper : Thumb::lower;
+}
+
 std::uint8_t SpectrumWorxEditor::LFODisplay::RangeSlider::lfoParameterIndex() const
 {
     using LE::Parameters::IndexOf;
-    auto const toLower(Math::abs(getPositionOfValue(getMinValue()) - pressPosition()));
-    auto const toUpper(Math::abs(getPositionOfValue(getMaxValue()) - pressPosition()));
-    return (toLower <= toUpper) ? IndexOf<LFO::Parameters, LFO::LowerBound>::value
-                                : IndexOf<LFO::Parameters, LFO::UpperBound>::value;
+    return (thumb_ == Thumb::upper) ? IndexOf<LFO::Parameters, LFO::UpperBound>::value
+                                    : IndexOf<LFO::Parameters, LFO::LowerBound>::value;
+}
+
+int SpectrumWorxEditor::LFODisplay::RangeSlider::chosenThumb() const
+{
+    if (!hasKeyboardFocus(false))
+        return -1;
+    return (thumb_ == Thumb::upper) ? 2 : 1;
 }
 
 Accessibility::SliderAccess::Thumb
 SpectrumWorxEditor::LFODisplay::RangeSlider::keyboardThumb() const
 {
-    using LE::Parameters::IndexOf;
-    return (lfoParameterIndex() == IndexOf<LFO::Parameters, LFO::UpperBound>::value) ? Thumb::upper
-                                                                                     : Thumb::lower;
+    return thumb_;
 }
 
-// the thumb is chosen as a press chooses it, by where it is
 void SpectrumWorxEditor::LFODisplay::RangeSlider::chooseKeyboardThumb(Thumb const thumb)
 {
-    if (thumb == keyboardThumb())
+    if (thumb == thumb_)
         return;
-    notePressAt(getPositionOfValue((thumb == Thumb::upper) ? getMaxValue() : getMinValue()));
+    thumb_ = thumb;
+    repaint();
     juce::AccessibilityHandler::postAnnouncement(
         parameterName() + ", " + parameterValueText(),
         juce::AccessibilityHandler::AnnouncementPriority::medium);
@@ -4014,16 +4063,11 @@ void SpectrumWorxEditor::LFODisplay::RangeSlider::chooseKeyboardThumb(Thumb cons
 
 void SpectrumWorxEditor::LFODisplay::RangeSlider::applyAccessibleValue(double const value)
 {
-    auto const thumb(keyboardThumb());
-    {
-        juce::Slider::ScopedDragNotification const gesture(*this);
-        if (thumb == Thumb::upper)
-            setMaxValue(value, juce::sendNotificationSync, false);
-        else
-            setMinValue(value, juce::sendNotificationSync, false);
-    }
-    // the press position stays on the thumb it moved
-    notePressAt(getPositionOfValue((thumb == Thumb::upper) ? getMaxValue() : getMinValue()));
+    juce::Slider::ScopedDragNotification const gesture(*this);
+    if (thumb_ == Thumb::upper)
+        setMaxValue(value, juce::sendNotificationSync, false);
+    else
+        setMinValue(value, juce::sendNotificationSync, false);
 }
 
 SpectrumWorxEditor::LFODisplay::Period::Period(LFODisplay &parent)

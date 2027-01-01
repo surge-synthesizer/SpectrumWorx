@@ -581,7 +581,8 @@ class ModuleUI final : public WidgetBase<>, private juce::Button::Listener
     void focusLost(FocusChangeType) override;
     void focusOfChildComponentChanged(FocusChangeType) override;
 
-    /// the menu keys raise the effect menu, as the right button does
+    /// the menu keys raise the effect menu, as the right button does, and
+    /// return goes to the module's gain
     bool keyPressed(juce::KeyPress const &) override;
 
   private: // JUCE ButtonListener overrides.
