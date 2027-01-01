@@ -24,6 +24,7 @@
 #include "le/utility/polymorphicDowncast.hpp"
 
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <sst/plugininfra/misc_platform.h>
 #include "le/utility/span.hpp"
 
 namespace LE::SW::GUI
@@ -206,6 +207,12 @@ void ModuleControlBase::addLFOMenuEntry(juce::PopupMenu &menu)
                      auto &control(ModuleControlBase::controlForWidget(*pWidget));
                      control.editor().setLFOEnabled(control, !control.isLFOEnabled());
                  });
+    // no action of its own: the keyboard goes there as the menu lets go of it
+    juce::PopupMenu::Item edit(sst::plugininfra::misc_platform::toOSCase("Edit LFO"));
+    edit.itemID = ParameterMenu::editLFOItem;
+    edit.shortcutKeyDescription =
+        juce::KeyPress('L', juce::ModifierKeys::commandModifier, 0).getTextDescriptionWithIcons();
+    menu.addItem(std::move(edit));
 }
 
 /// \note Selected **or** hovered, and it used to be only the first. A control the

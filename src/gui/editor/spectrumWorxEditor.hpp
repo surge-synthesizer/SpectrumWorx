@@ -490,6 +490,9 @@ class SpectrumWorxEditor final : private SkinLifetime,
     ////////////////////////////////////////////////////////////////////////////
     void setLFOEnabled(ModuleControlBase &control, bool enable);
 
+    /// Takes the keyboard to \p control's LFO, selecting the control on the way.
+    void editLFO(ModuleControlBase &control);
+
     bool sharedModuleControlsActive() const { return sharedModuleControls_.has_value(); }
     bool sharedModuleControlsActiveAndFocused() const
     {
@@ -759,7 +762,10 @@ class SpectrumWorxEditor final : private SkinLifetime,
 
     void focusFirstControl();
 
-    /// command-N for the navigation menu, whatever has the keyboard
+    /// from an LFO to its control, or from the shared controls to their module
+    bool focusOneLevelUp();
+
+    /// command-N, command-L and escape, whatever has the keyboard
     bool keyPressed(juce::KeyPress const &) override;
 
   private: // JUCE ButtonListener overrides.
@@ -1278,7 +1284,7 @@ class SpectrumWorxEditor final : private SkinLifetime,
             /// \brief Where a press lands the menu, without raising one: the step
             /// mouseDown() takes before it does. Public because which of two
             /// parameters a point means is geometry, and a headless run can ask.
-            void notePressAt(float const position) { pressPosition_ = position; }
+            virtual void notePressAt(float /*position*/) {}
 
             juce::String parameterName() const override;
             juce::String parameterValueText() const override;
@@ -1291,9 +1297,6 @@ class SpectrumWorxEditor final : private SkinLifetime,
             LFODisplay &parent() { return parent_; }
             LFODisplay const &parent() const { return parent_; }
 
-            /// Where the last press landed: what that thumb is chosen by.
-            float pressPosition() const { return pressPosition_; }
-
           private: // JUCE component overrides.
             void mouseDown(juce::MouseEvent const &) override;
             void mouseDrag(juce::MouseEvent const &) override;
@@ -1304,7 +1307,6 @@ class SpectrumWorxEditor final : private SkinLifetime,
           private:
             LFODisplay &parent_;
             std::uint8_t const lfoParameterIndex_;
-            float pressPosition_{0};
         }; // class ParameterSlider
 
         /// The LFO's two bounds on one slider.
@@ -1315,11 +1317,20 @@ class SpectrumWorxEditor final : private SkinLifetime,
 
           public:
             std::uint8_t lfoParameterIndex() const override;
+            void notePressAt(float position) override;
+            int chosenThumb() const override;
 
           private: // Accessibility::SliderAccess
             Thumb keyboardThumb() const override;
             void chooseKeyboardThumb(Thumb) override;
             void applyAccessibleValue(double value) override;
+
+          private:
+            void focusGained(juce::Component::FocusChangeType) override { repaint(); }
+            void focusLost(juce::Component::FocusChangeType) override { repaint(); }
+
+            // remembered, as thumbs that meet cannot be told apart by where they are
+            Thumb thumb_{Thumb::lower};
         }; // class RangeSlider
 
         ////////////////////////////////////////////////////////////////////////
@@ -1459,8 +1470,10 @@ class SpectrumWorxEditor final : private SkinLifetime,
 
         std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
-        /// For the navigation menu.
+        /// Where the keyboard arrives.
         juce::Component &enableSwitch() { return switch_; }
+
+        void focusOfChildComponentChanged(juce::Component::FocusChangeType) override;
 
         void setupForControl(ModuleControlBase &, double minimum, double maximum, double interval);
 

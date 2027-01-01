@@ -802,7 +802,15 @@ std::unique_ptr<juce::AccessibilityHandler> ModuleUI::createAccessibilityHandler
 
 bool ModuleUI::keyPressed(juce::KeyPress const &key)
 {
-    if (!Accessibility::keyEditFor(key).opensMenu())
+    auto const edit(Accessibility::keyEditFor(key));
+    // a key its controls have no use for arrives here too
+    if ((edit.action == Accessibility::KeyEdit::trigger) && hasKeyboardFocus(false))
+    {
+        activate();
+        editor().sharedModuleControls().gain().grabKeyboardFocus();
+        return true;
+    }
+    if (!edit.opensMenu())
         return false;
     editor().showEffectMenuAt(localPointToGlobal(juce::Point<int>(width / 2, nameRule)));
     return true;

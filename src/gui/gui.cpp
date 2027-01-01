@@ -6,6 +6,7 @@
 #include "core/host_interop/plugin2Host.hpp" //...mrmlj...only for Plugin2HostPassiveInteropController::ParameterLabelGetter...
 #include "gui/editor/editorHost.hpp" // the host's half of a knob's menu
 #include "gui/editor/spectrumWorxEditor.hpp"
+#include "gui/modules/moduleControl.hpp"
 #include "gui/preferences.hpp"
 
 #include "le/spectrumworx/engine/setup.hpp"
@@ -1559,9 +1560,7 @@ void ParameterMenu::showParameterMenuAt(juce::Point<int> const position,
 
     if (editable && parameterAcceptsText())
     {
-        // the result ID is unused -- the field dismisses the menu itself -- but
-        // it may not be zero, which juce::PopupMenu reserves for "dismissed"
-        menu.addCustomItem(1, std::make_unique<ValueTypein>(*this));
+        menu.addCustomItem(typeinItem, std::make_unique<ValueTypein>(*this));
     }
 
     addParameterValueEntries(menu);
@@ -1586,15 +1585,27 @@ void ParameterMenu::showParameterMenuAt(juce::Point<int> const position,
 
     editor.editorHost().addHostParameterEntries(parameterID(), menu);
 
-    menu.showMenuAsync(juce::PopupMenu::Options()
-                           .withParentComponent(&editor)
-                           .withTargetComponent(&widget)
-                           .withTargetScreenArea(widget.localAreaToGlobal(
-                               juce::Rectangle<int>(position.x, position.y, 1, 1))),
-                       [pWidget = juce::Component::SafePointer<juce::Component>(&widget)](int) {
-                           if (pWidget && pWidget->getWantsKeyboardFocus() && pWidget->isShowing())
-                               pWidget->grabKeyboardFocus();
-                       });
+    menu.showMenuAsync(
+        juce::PopupMenu::Options()
+            .withParentComponent(&editor)
+            .withTargetComponent(&widget)
+            .withTargetScreenArea(
+                widget.localAreaToGlobal(juce::Rectangle<int>(position.x, position.y, 1, 1))),
+        [this, pWidget = juce::Component::SafePointer<juce::Component>(&widget)](int const result) {
+            if (pWidget)
+                parameterMenuClosed(result);
+        });
+}
+
+void ParameterMenu::parameterMenuClosed(int const result)
+{
+    auto &widget(menuOwner());
+    if (!widget.isShowing())
+        return;
+    if (result == editLFOItem)
+        SpectrumWorxEditor::fromChild(widget).editLFO(ModuleControlBase::controlForWidget(widget));
+    else if (widget.getWantsKeyboardFocus())
+        widget.grabKeyboardFocus();
 }
 
 bool isOnRoundFace(juce::Rectangle<int> const face, juce::Point<int> const position)

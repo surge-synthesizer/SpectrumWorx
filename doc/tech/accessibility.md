@@ -57,8 +57,29 @@ The mapping is sst-jucegui's `AccessibilityKeyboardEditSupport`
 | Shift + F10, the menu key | the parameter menu | the parameter menu | the parameter menu |
 | Shift + Return | the parameter menu, for its type-in field | | |
 
+The LFO range rings the thumb the keys move while the keyboard is on it, and keeps
+to that thumb when the two meet.
+
 A trigger fires on Return. A module strip raises the effect menu on the menu
 keys. **Cmd + N** anywhere in the editor opens the navigation menu.
+
+The keyboard selects what it lands on, so tabbing from one module towards the gain
+or the LFO selects every module on the way. These go straight there:
+
+| Key | From | To |
+|---|---|---|
+| Return | a module | its gain |
+| Cmd + L, or Edit LFO in its menu | a module control, gain, wet or frequency range | its LFO's switch |
+| Cmd + L or Escape | an LFO | the control it modulates |
+| Escape | gain, wet or frequency range | the module |
+
+Cmd is Ctrl on Windows and Linux. Escape anywhere else is left to the host.
+
+"Hover shows LFO settings", on the GUI page of the settings, is best turned off
+when using a screen reader: with it on, the LFO section shows the LFO of whatever
+the mouse happens to be resting on. The keyboard arriving in that section ends a
+preview, and none starts while it is there, so it always edits the selected
+control's LFO.
 
 In the preset list, Return and Right open a folder and Backspace, Delete and
 Left go up one (issue #150). Neither deletes a preset; the Delete button does.
