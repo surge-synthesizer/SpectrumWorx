@@ -1343,8 +1343,8 @@ class SpectrumWorxEditor final : private SkinLifetime,
         /// \brief What the right button's menu asks about one of the LFO's own
         /// parameters, for the buttons that carry one.
         ///
-        /// \note A base rather than a repeat: the switch and the three sync
-        /// buttons are different shapes and the seven questions are about the
+        /// \note A base rather than a repeat: the switch, the sync selector
+        /// and the waveform are different shapes and the seven questions are about the
         /// parameter. `ParameterSlider` above answers them for the sliders.
         /// \see issue #93.
         ///
@@ -1401,26 +1401,45 @@ class SpectrumWorxEditor final : private SkinLifetime,
             juce::Component &menuOwner() override { return *this; }
         }; // class EnableSwitch
 
-        /// One of N, T and D, all three of which are the one sync mask.
-        class SyncButton final : public TextButton, public ParameterButtonMenu
+        /// N, T and D: one four-way choice, whose fourth is none of them lit.
+        class SyncSelector final : public WidgetBase<>, public ParameterButtonMenu
         {
           public:
-            /// \p title what a screen reader calls the letter
-            SyncButton(LFODisplay &parent, unsigned int x, char const *text, char const *title);
+            explicit SyncSelector(LFODisplay &parent);
 
-            juce::String accessibleName() const override;
+            /// lights the letter of the grid the period is on
+            void resync();
+
             std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
+          private:
+            /// where a press picks one of them; the keyboard goes to the selector
+            class Letter final : public TextButton
+            {
+              public:
+                Letter(SyncSelector &, unsigned int x, char const *text, LFO::SyncType);
+
+                LFO::SyncType const type;
+
+              private: // juce::Component overrides
+                void mouseDown(juce::MouseEvent const &) override;
+
+              private:
+                SyncSelector &selector_;
+            }; // class Letter
+
           private: // juce::Component overrides
-            void mouseDown(juce::MouseEvent const &) override;
             bool keyPressed(juce::KeyPress const &) override;
 
           private: // ParameterMenu
             juce::Component &menuOwner() override { return *this; }
 
           private:
-            LFODisplay const &parent_;
-        }; // class SyncButton
+            LFODisplay &parent_;
+            Letter note_;
+            Letter triplet_;
+            Letter dotted_;
+        }; // class SyncSelector
 
         ////////////////////////////////////////////////////////////////////////
         ///
@@ -1540,12 +1559,15 @@ class SpectrumWorxEditor final : private SkinLifetime,
         void updateAutomatableControls();
         void updatePeriodControl();
         void updateRangeControl();
-        void updateSnapControls();
         void updateLFOAndHostFromPeriodControl();
 
-        /// \brief Writes the sync mask and puts the three buttons and the period
-        /// in step with it. \see buttonClicked(), which carries the reasons.
+        /// \brief Writes the sync mask and puts the selector and the period in
+        /// step with it. \see the definition, which carries the reasons.
         void setSyncTypes(LFO::SyncType);
+
+        /// \brief The one grid the period is on, which a mask of several leaves
+        /// to whichever is nearest. Free for none.
+        LFO::SyncType syncInUse() const { return period_.lastSyncType(); }
 
         /// \brief Writes the waveform and puts the mark in the well in step.
         void setWaveform(unsigned int waveformID);
@@ -1613,9 +1635,7 @@ class SpectrumWorxEditor final : private SkinLifetime,
 
       private:
         EnableSwitch switch_;
-        SyncButton quarter_;
-        SyncButton triplet_;
-        SyncButton dotted_;
+        SyncSelector sync_;
         WaveformButton waveform_;
         Period period_;
         ParameterSlider phase_;

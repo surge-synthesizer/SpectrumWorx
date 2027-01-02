@@ -177,7 +177,7 @@ TEST_CASE("A control's spoken name ends with its module", "[gui][accessibility]"
     }
     for (char const *const name :
          {"Bypass", "Gain", "Wet", "Frequency Range", "LFO Enable", "LFO Period", "LFO Phase",
-          "LFO Wave", "LFO Range Min", "LFO sync to notes"})
+          "LFO Wave", "LFO Range Min", "LFO Sync"})
     {
         INFO(name);
         CHECK(spoken.contains(juce::String(name) + " Module 2"));
