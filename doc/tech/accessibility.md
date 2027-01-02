@@ -16,7 +16,7 @@ name nor its reading. Every widget that stands for a parameter is already a
 | editor knob | the host's name for it | as printed on the knob |
 | LED, bypass, LFO switch | `ParameterMenu::accessibleName()` | checked / unchecked |
 | trigger | the same | none: a press |
-| combo box, waveform, sidechain source | the same, or the box's caption | the selected row |
+| combo box, LFO sync, waveform, sidechain source | the same, or the box's caption | the selected row |
 | LFO sliders, frequency range | the same, following the thumb | the parameter's own text |
 | module strip | `Module 2: Freeze`, a group | the effect's description |
 | header lines, engine information | the painted text, as labels | |
@@ -71,6 +71,10 @@ The mapping is sst-jucegui's `AccessibilityKeyboardEditSupport`
 
 The LFO range rings the thumb the keys move while the keyboard is on it, and keeps
 to that thumb when the two meet.
+
+LFO Sync and the waveform take the combo box's keys. The sync's N, T and D are where
+a mouse presses, not controls of their own: the keyboard and a screen reader see
+one box, which also has Free.
 
 A trigger fires on Return. A module strip raises the effect menu on the menu
 keys. **Cmd + N** anywhere in the editor opens the navigation menu.

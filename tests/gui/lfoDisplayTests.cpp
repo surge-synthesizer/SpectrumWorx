@@ -756,3 +756,124 @@ TEST_CASE("A knob follows the LFO bounds while the animation is off", "[gui][lfo
 
     LE::SW::GUI::preferences().setShowLFOAnimation(true);
 }
+
+namespace
+{
+/// what the three letters belong to
+juce::Component &syncSelector(PanelUnderTest const &panel)
+{
+    auto *const pSelector(panel.button(" N ").getParentComponent());
+    REQUIRE(pSelector != nullptr);
+    REQUIRE(pSelector == panel.button(" T ").getParentComponent());
+    REQUIRE(pSelector == panel.button(" D ").getParentComponent());
+    return *pSelector;
+}
+
+juce::String spokenValue(juce::Component &component)
+{
+    auto const pHandler(component.createAccessibilityHandler());
+    REQUIRE(pHandler->getValueInterface() != nullptr);
+    return pHandler->getValueInterface()->getCurrentValueAsString();
+}
+} // anonymous namespace
+
+TEST_CASE("N, T and D are one stop of the tab key and one four-way choice", "[gui][lfo]")
+{
+    SWTest::HostSideJuce const juceIsUp;
+    SWTest::Instance instance;
+    PanelUnderTest const panel(instance);
+    auto &selector(syncSelector(panel));
+
+    CHECK(selector.getWantsKeyboardFocus());
+    for (auto const *const letter : {" N ", " T ", " D "})
+    {
+        CHECK_FALSE(panel.button(letter).getWantsKeyboardFocus());
+        CHECK_FALSE(panel.button(letter).isAccessible());
+    }
+
+    auto const pHandler(selector.createAccessibilityHandler());
+    CHECK(pHandler->getRole() == juce::AccessibilityRole::comboBox);
+    CHECK(pHandler->getTitle() == "LFO Sync Module 1");
+    CHECK(spokenValue(selector) == "Note");
+
+    auto const press([&](int const code, LFO::SyncType const expected, char const *const spoken) {
+        INFO(spoken);
+        drain(instance.toEngine());
+        auto const before(panel.lfo().syncTypes());
+        CHECK(selector.keyPressed(juce::KeyPress(code)));
+        CHECK(panel.lfo().syncTypes() == expected);
+        CHECK(spokenValue(selector) == spoken);
+        CHECK(panel.lit(" N ") == (expected == LFO::Quarter));
+        CHECK(panel.lit(" T ") == (expected == LFO::Triplet));
+        CHECK(panel.lit(" D ") == (expected == LFO::Dotted));
+        CHECK(lastLFOEdit(drain(instance.toEngine()), panel.control().moduleParameterIndex(),
+                          syncTypesIndex)
+                  .has_value() == (before != expected));
+    });
+
+    press(juce::KeyPress::upKey, LFO::Triplet, "Triplet");
+    press(juce::KeyPress::rightKey, LFO::Dotted, "Dotted");
+    press(juce::KeyPress::upKey, LFO::Dotted, "Dotted"); // stops at the end
+    press(juce::KeyPress::downKey, LFO::Triplet, "Triplet");
+    press(juce::KeyPress::leftKey, LFO::Quarter, "Note");
+    press(juce::KeyPress::downKey, LFO::Free, "Free");
+    press(juce::KeyPress::downKey, LFO::Free, "Free");
+    press(juce::KeyPress::homeKey, LFO::Dotted, "Dotted");
+    press(juce::KeyPress::endKey, LFO::Free, "Free");
+
+    // a press lands where the letters are, and nowhere between them
+    auto &strip(*instance.editor().lfoDisplay());
+    CHECK(strip.getComponentAt(selector.getPosition()) == &panel.button(" N "));
+    CHECK(strip.getComponentAt(selector.getPosition().translated(24, 5)) == &strip);
+}
+
+TEST_CASE("An old preset's several sync grids light the one in use", "[gui][lfo]")
+{
+    SWTest::HostSideJuce const juceIsUp;
+    SWTest::Instance instance;
+    PanelUnderTest const panel(instance);
+    auto &selector(syncSelector(panel));
+    constexpr std::uint8_t periodIndex(
+        LE::Parameters::IndexOf<LFOImpl::Parameters, LFOImpl::PeriodScale>::value);
+
+    // Clutter Dropout: sync="5", three bars
+    panel.automate(syncTypesIndex, static_cast<float>(LFO::Quarter | LFO::Dotted));
+    panel.automate(periodIndex, 3);
+    CHECK_FALSE(panel.lit(" N "));
+    CHECK_FALSE(panel.lit(" T "));
+    CHECK(panel.lit(" D "));
+    CHECK(spokenValue(selector) == "Dotted");
+
+    // moving the period moves on to the nearest grid
+    juce::Component &period(instance.editor().lfoDisplay()->period());
+    CHECK(period.keyPressed(juce::KeyPress(juce::KeyPress::downKey)));
+    CHECK(instance.editor().lfoDisplay()->period().getValue() == 2);
+    CHECK(panel.lit(" N "));
+    CHECK_FALSE(panel.lit(" D "));
+
+    // Toybox Demons: sync="7", half a bar
+    panel.automate(syncTypesIndex, static_cast<float>(LFO::All));
+    panel.automate(periodIndex, 0.5f);
+    CHECK(panel.lit(" N "));
+    CHECK_FALSE(panel.lit(" T "));
+    CHECK_FALSE(panel.lit(" D "));
+
+    // showing it edits nothing
+    CHECK(panel.lfo().syncTypes() == LFO::All);
+
+    SECTION("a key replaces them all")
+    {
+        selector.keyPressed(juce::KeyPress(juce::KeyPress::upKey));
+        CHECK(panel.lfo().syncTypes() == LFO::Triplet);
+    }
+    SECTION("a click on another replaces them all")
+    {
+        panel.click(" D ");
+        CHECK(panel.lfo().syncTypes() == LFO::Dotted);
+    }
+    SECTION("a click on the lit one is free")
+    {
+        panel.click(" N ");
+        CHECK(panel.lfo().syncTypes() == LFO::Free);
+    }
+}

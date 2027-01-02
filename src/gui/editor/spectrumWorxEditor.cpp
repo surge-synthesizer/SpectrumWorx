@@ -3080,18 +3080,16 @@ juce::Rectangle<int> lfoWaveformTargetBounds()
 #define LE_COMP_PTR(member) reinterpret_cast<ComponentPtr>(&SpectrumWorxEditor::LFODisplay::member)
 SpectrumWorxEditor::LFODisplay::ComponentPtr const
     SpectrumWorxEditor::LFODisplay::componentsToDisableKeyboardGrabingFor[] = {
-        LE_COMP_PTR(switch_),  LE_COMP_PTR(phase_),   LE_COMP_PTR(range_), LE_COMP_PTR(period_),
-        LE_COMP_PTR(quarter_), LE_COMP_PTR(triplet_), LE_COMP_PTR(dotted_)
+        LE_COMP_PTR(switch_), LE_COMP_PTR(phase_), LE_COMP_PTR(range_), LE_COMP_PTR(period_),
+        LE_COMP_PTR(sync_)
         /*, this*/
 };
 #undef LE_COMP_PTR
 
 SpectrumWorxEditor::LFODisplay::LFODisplay()
-    : switch_(*this), quarter_(*this, 93, " N ", "LFO sync to notes"),
-      triplet_(*this, 93 + 27 * 1, " T ", "LFO sync to triplets"),
-      dotted_(*this, 93 + 27 * 2 - 3, " D ", "LFO sync to dotted notes"), waveform_(*this),
-      period_(*this), phase_(*this, LE::Parameters::IndexOf<LFO::Parameters, LFO::Phase>::value),
-      range_(*this), pModuleControl_(nullptr)
+    : switch_(*this), sync_(*this), waveform_(*this), period_(*this),
+      phase_(*this, LE::Parameters::IndexOf<LFO::Parameters, LFO::Phase>::value), range_(*this),
+      pModuleControl_(nullptr)
 {
     // the tab key reaches them; a click still leaves the keyboard on the control
     for (auto const pComponent : componentsToDisableKeyboardGrabingFor)
@@ -3107,7 +3105,7 @@ SpectrumWorxEditor::LFODisplay::LFODisplay()
     Accessibility::setTraversalOrder(*this, TabOrder::lfo);
     int order(0);
     for (juce::Component *const pComponent : std::initializer_list<juce::Component *>{
-             &switch_, &quarter_, &triplet_, &dotted_, &period_, &range_, &waveform_, &phase_})
+             &switch_, &sync_, &period_, &range_, &waveform_, &phase_})
         Accessibility::setTraversalOrder(*pComponent, ++order);
 
     fillLFOWaveformsMenu(type_);
@@ -3137,9 +3135,6 @@ SpectrumWorxEditor::LFODisplay::LFODisplay()
     this->setBounds(lfoStripOrigin.x, lfoStripOrigin.y, width, 192);
 
     switch_.addListener(this);
-    quarter_.addListener(this);
-    triplet_.addListener(this);
-    dotted_.addListener(this);
     range_.addListener(this);
     period_.addListener(this);
     phase_.addListener(this);
@@ -3378,8 +3373,9 @@ void SpectrumWorxEditor::LFODisplay::buttonClicked(juce::Button *const pButton)
         // has already toggled itself, so the resync coming back is a no-op
         editor().setLFOEnabled(control(), enable);
     }
-    else if (pButton == &waveform_)
+    else
     {
+        LE_ASSERT(pButton == &waveform_);
         //...mrmlj...
         if (!type_.menuActive())
         {
@@ -3392,42 +3388,6 @@ void SpectrumWorxEditor::LFODisplay::buttonClicked(juce::Button *const pButton)
                                       });
         }
     }
-    else
-    {
-        LFO::SyncType syncType;
-        if (pButton == &quarter_)
-        {
-            syncType = LFO::Quarter;
-        }
-        else if (pButton == &triplet_)
-        {
-            syncType = LFO::Triplet;
-        }
-        else
-        {
-            LE_ASSERT(pButton == &dotted_);
-            syncType = LFO::Dotted;
-        }
-
-        // through updateParameterAndNotifyHost<> rather than LFO::addSyncType():
-        // those write the strip's own module, which is the main thread's copy,
-        // and never reach the audio thread. Every LFO sub-parameter takes the one
-        // route since #159; SyncTypes had a channel of its own before that, and
-        // only this branch had been left out of it
-        //
-        // the mask goes before the period, the ring being ordered and the engine
-        // resnapping what it is given against whatever mask it holds
-        //
-        // the three buttons are one choice, not three toggles: the mask can hold
-        // any combination and snapSyncedPeriod() picks whichever enabled grid
-        // lands nearest, so all three lit reads N almost everywhere. The
-        // parameter is still a mask -- two shipped presets carry sync="5" and
-        // sync="7" and load exactly as they did
-        bool const selectSyncType(pButton->getToggleState());
-        LE_ASSERT(selectSyncType != lfo().hasEnabledSync(syncType));
-
-        setSyncTypes(selectSyncType ? syncType : LFO::Free);
-    }
 }
 
 /// \see the declaration. The popup has already recorded its own selection when
@@ -3439,15 +3399,15 @@ void SpectrumWorxEditor::LFODisplay::setWaveform(unsigned int const waveformID)
     repaint();
 }
 
-/// \see the declaration. Also what a sync button's menu resets to.
+/// \see the declaration. Also what the sync menu resets to.
+/// The mask goes before the period, which the engine snaps against the mask it holds.
 void SpectrumWorxEditor::LFODisplay::setSyncTypes(LFO::SyncType const syncTypes)
 {
     updateParameterAndNotifyHost<LFO::SyncTypes>(syncTypes);
 
-    // ...which is what un-lights whichever of the three was lit before.
-    updateSnapControls();
-
     updatePeriodControl();
+    // after the period, whose snap says which grid is in use
+    sync_.resync();
     updateLFOAndHostFromPeriodControl();
     this->repaint();
 }
@@ -3472,6 +3432,8 @@ void SpectrumWorxEditor::LFODisplay::sliderValueChanged(juce::Slider *const pSli
     }
     else if (pSlider == &period_)
     {
+        // a mask of several grids may have moved on to another
+        sync_.resync();
         updateLFOAndHostFromPeriodControl();
     }
     else
@@ -3484,7 +3446,7 @@ void SpectrumWorxEditor::LFODisplay::sliderValueChanged(juce::Slider *const pSli
 void SpectrumWorxEditor::LFODisplay::updateForNewTimingInfo()
 {
     updatePeriodControl();
-    updateSnapControls();
+    sync_.resync();
     verifyGUIAndLFOConsistency();
     repaint();
 }
@@ -3518,7 +3480,7 @@ void SpectrumWorxEditor::LFODisplay::updateAutomatableControls()
 {
     updatePeriodControl();
     updateRangeControl();
-    updateSnapControls();
+    sync_.resync();
     auto &lfo(this->lfo());
     switch_.setToggleState(lfo.enabled(), juce::dontSendNotification);
     phase_.setValue(lfo.phase(), juce::dontSendNotification);
@@ -3565,18 +3527,6 @@ void SpectrumWorxEditor::LFODisplay::updateRangeControl()
                        juce::dontSendNotification, false);
     range_.setMinValue(lfoValueToRangeSliderValue(range_, lfo.lowerBound()),
                        juce::dontSendNotification, false);
-}
-
-/// \note Never disabled on "the host reported no tempo". There is always one --
-/// the host's, or an assumed 120 BPM in four four that every LFO free-runs
-/// against -- so a quarter note always means half a second of something.
-
-void SpectrumWorxEditor::LFODisplay::updateSnapControls()
-{
-    auto &lfo(this->lfo());
-    quarter_.setToggleState(lfo.hasEnabledSync(LFO::Quarter), juce::dontSendNotification);
-    triplet_.setToggleState(lfo.hasEnabledSync(LFO::Triplet), juce::dontSendNotification);
-    dotted_.setToggleState(lfo.hasEnabledSync(LFO::Dotted), juce::dontSendNotification);
 }
 
 void SpectrumWorxEditor::LFODisplay::updateLFOAndHostFromPeriodControl()
@@ -3728,9 +3678,9 @@ char const *lfoParameterName(std::uint8_t const index)
 ///
 /// \brief The four things the sync mask can be said to be, as a menu reads them.
 ///
-/// \note Words rather than the strip's N, T and D, and in the order the buttons
+/// \note Words rather than the strip's N, T and D, and in the order the letters
 /// sit in. `Free` is the empty mask and is the one a menu can offer that the
-/// three buttons cannot: on the strip it is whichever of them was lit, pressed
+/// three letters cannot: on the strip it is whichever of them was lit, pressed
 /// again.
 ///
 ////////////////////////////////////////////////////////////////////////////////
@@ -3746,17 +3696,9 @@ SyncTypeName const syncTypeNames[]{{LFO::Free, "Free"},
                                    {LFO::Triplet, "Triplet"},
                                    {LFO::Dotted, "Dotted"}};
 
-/// \brief The mask as words. Every grid it holds, or Free for none.
-juce::String syncTypesString(std::uint8_t const mask)
+char const *syncTypeName(LFO::SyncType const type)
 {
-    if (mask == LFO::Free)
-        return syncTypeNames[0].name;
-
-    juce::String reading;
-    for (auto const &sync : syncTypeNames)
-        if (sync.type && (mask & sync.type))
-            reading += (reading.isEmpty() ? "" : " ") + juce::String(sync.name);
-    return reading;
+    return std::ranges::find(syncTypeNames, type, &SyncTypeName::type)->name;
 }
 
 juce::String lfoAccessibleName(SpectrumWorxEditor::LFODisplay const &parent,
@@ -4144,48 +4086,99 @@ void SpectrumWorxEditor::LFODisplay::EnableSwitch::mouseDown(juce::MouseEvent co
     CapsuleButton::mouseDown(event);
 }
 
-SpectrumWorxEditor::LFODisplay::SyncButton::SyncButton(LFODisplay &parent, unsigned int const x,
-                                                       char const *const text,
-                                                       char const *const title)
-    : TextButton(parent, x, 8, text),
-      ParameterButtonMenu(parent, LE::Parameters::IndexOf<LFO::Parameters, LFO::SyncTypes>::value),
-      parent_(parent)
+SpectrumWorxEditor::LFODisplay::SyncSelector::SyncSelector(LFODisplay &parent)
+    : ParameterButtonMenu(parent, LE::Parameters::IndexOf<LFO::Parameters, LFO::SyncTypes>::value),
+      parent_(parent), note_(*this, 0, " N ", LFO::Quarter),
+      triplet_(*this, 27, " T ", LFO::Triplet), dotted_(*this, 51, " D ", LFO::Dotted)
 {
-    setTitle(title);
+    setBounds(93, 8, dotted_.getRight(), dotted_.getHeight());
+    // a press between two letters is the strip's
+    setInterceptsMouseClicks(false, true);
+    addToParentAndShow(parent, *this);
 }
 
-juce::String SpectrumWorxEditor::LFODisplay::SyncButton::accessibleName() const
+/// \note Never disabled on "the host reported no tempo". There is always one --
+/// the host's, or an assumed 120 BPM in four four that every LFO free-runs
+/// against -- so a quarter note always means half a second of something.
+void SpectrumWorxEditor::LFODisplay::SyncSelector::resync()
 {
-    return parent_.control().spokenName(getTitle());
+    for (auto *const pLetter : {&note_, &triplet_, &dotted_})
+        pLetter->setToggleState(pLetter->type == parent_.syncInUse(), juce::dontSendNotification);
 }
 
 std::unique_ptr<juce::AccessibilityHandler>
-SpectrumWorxEditor::LFODisplay::SyncButton::createAccessibilityHandler()
+SpectrumWorxEditor::LFODisplay::SyncSelector::createAccessibilityHandler()
 {
     Accessibility::ButtonAccess access;
-    access.role = juce::AccessibilityRole::toggleButton;
+    access.role = juce::AccessibilityRole::comboBox;
     access.title = [this] { return accessibleName(); };
-    access.isOn = [this] { return getToggleState(); };
-    access.press = [this] { triggerClick(); };
-    access.showMenu = [this] { showParameterMenuFromKeyboard(true); };
+    access.value = [this] { return accessibleValue(); };
+    access.press = [this] { showParameterMenuFromKeyboard(true); };
+    access.showMenu = access.press;
     return Accessibility::makeButtonHandler(*this, std::move(access));
 }
 
-void SpectrumWorxEditor::LFODisplay::SyncButton::mouseDown(juce::MouseEvent const &event)
+bool SpectrumWorxEditor::LFODisplay::SyncSelector::keyPressed(juce::KeyPress const &key)
 {
-    if (event.mods.isPopupMenu())
-        return showParameterMenu(event, true);
-    TextButton::mouseDown(event);
-}
-
-bool SpectrumWorxEditor::LFODisplay::SyncButton::keyPressed(juce::KeyPress const &key)
-{
-    if (Accessibility::keyEditFor(key).opensMenu())
+    using Accessibility::KeyEdit;
+    auto const edit(Accessibility::keyEditFor(key));
+    if (edit.opensMenu() || (edit.action == KeyEdit::trigger))
     {
         showParameterMenuFromKeyboard(true);
         return true;
     }
-    return TextButton::keyPressed(key);
+
+    auto const *const pCurrent(
+        std::ranges::find(syncTypeNames, parent_.syncInUse(), &SyncTypeName::type));
+    auto const current(static_cast<int>(pCurrent - std::begin(syncTypeNames)));
+    auto const last(static_cast<int>(std::size(syncTypeNames)) - 1);
+
+    int row(current);
+    switch (edit.action)
+    {
+    case KeyEdit::increase:
+    case KeyEdit::next:
+        row = std::min(current + 1, last);
+        break;
+    case KeyEdit::decrease:
+    case KeyEdit::previous:
+        row = std::max(current - 1, 0);
+        break;
+    case KeyEdit::toMaximum:
+        row = last;
+        break;
+    case KeyEdit::toMinimum:
+        row = 0;
+        break;
+    default:
+        return false;
+    }
+
+    if (row != current)
+    {
+        parent_.setSyncTypes(syncTypeNames[row].type);
+        Accessibility::announceValueChange(*this);
+    }
+    return true;
+}
+
+SpectrumWorxEditor::LFODisplay::SyncSelector::Letter::Letter(SyncSelector &selector,
+                                                             unsigned int const x,
+                                                             char const *const text,
+                                                             LFO::SyncType const type)
+    : TextButton(selector, x, 0, text), type(type), selector_(selector)
+{
+    setWantsKeyboardFocus(false);
+    setAccessible(false);
+    // the lit one pressed again is none of them
+    onClick = [this] { selector_.parent_.setSyncTypes(getToggleState() ? this->type : LFO::Free); };
+}
+
+void SpectrumWorxEditor::LFODisplay::SyncSelector::Letter::mouseDown(juce::MouseEvent const &event)
+{
+    if (event.mods.isPopupMenu())
+        return selector_.showParameterMenu(event.getEventRelativeTo(&selector_), true);
+    TextButton::mouseDown(event);
 }
 
 juce::String SpectrumWorxEditor::LFODisplay::ParameterButtonMenu::parameterName() const
@@ -4210,7 +4203,7 @@ juce::String SpectrumWorxEditor::LFODisplay::ParameterButtonMenu::parameterValue
         return parent_.type_.getSelectedItemText();
 
     LE_ASSERT((lfoParameterIndex_ == IndexOf<LFO::Parameters, LFO::SyncTypes>::value));
-    return syncTypesString(parent_.lfo().syncTypes());
+    return syncTypeName(parent_.syncInUse());
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -4220,9 +4213,8 @@ juce::String SpectrumWorxEditor::LFODisplay::ParameterButtonMenu::parameterValue
 /// reads as a state rather than as a command.
 ///
 /// \note The sync mask gets its four values, which is one more than the strip
-/// offers: `Free` is on a button only as the lit one pressed again. Ticked per
-/// grid the mask holds, as the three buttons are lit, and choosing one *replaces*
-/// the mask rather than adding to it -- which is what pressing a button does.
+/// has letters: `Free` is the lit one pressed again. The grid in use is ticked, and
+/// choosing one *replaces* the mask rather than adding to it, as a press does.
 ///
 /// \note The waveform answers this for itself. \see WaveformButton.
 ///
@@ -4237,15 +4229,12 @@ void SpectrumWorxEditor::LFODisplay::ParameterButtonMenu::addParameterValueEntri
     if (lfoParameterIndex_ != IndexOf<LFO::Parameters, LFO::SyncTypes>::value)
         return;
 
-    auto const mask(parent_.lfo().syncTypes());
     for (auto const &sync : syncTypeNames)
-    {
-        bool const ticked(sync.type ? ((mask & sync.type) != 0) : (mask == LFO::Free));
-        menu.addItem(sync.name, /*isEnabled*/ true, ticked, [pStrip, type = sync.type] {
-            if (pStrip)
-                pStrip->setSyncTypes(type);
-        });
-    }
+        menu.addItem(sync.name, /*isEnabled*/ true, /*isTicked*/ sync.type == parent_.syncInUse(),
+                     [pStrip, type = sync.type] {
+                         if (pStrip)
+                             pStrip->setSyncTypes(type);
+                     });
 }
 
 ParameterID SpectrumWorxEditor::LFODisplay::ParameterButtonMenu::parameterID() const
@@ -4261,7 +4250,7 @@ ParameterID SpectrumWorxEditor::LFODisplay::ParameterButtonMenu::parameterID() c
 ///
 /// \note Through the paths a press takes rather than through the parameter:
 /// switching an LFO off is more than a write -- \see setLFOEnabled() -- and the
-/// three sync buttons are one choice, which `setSyncTypes()` is.
+/// sync is a mask written with its period, which `setSyncTypes()` does.
 ///
 /// \note Both defaults are read off a default-constructed `LFO::Parameters`,
 /// which is what `getDefaultAutomatedLFOParameter()` answers a host from, rather
